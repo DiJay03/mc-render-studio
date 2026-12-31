@@ -52,36 +52,38 @@ export const EDGES = /* glsl */ `
   float perBlock(vec3 A) { return uProj[1][1] * 0.5 / (max(-A.z, 0.05) * uTexel.y); }
   /** So weit darf die Suche in Blöcken reichen, damit sich die Kacheln eines großen Bildes weit genug überlappen. */
   float within(vec3 A, float blocks) { return min(blocks, uAoLimit * -A.z / uProj[1][1]); }
-  /** Wie frei und breit die Fläche durch A neben der Kante ist, in Richtung dir gesehen.
-   *  x: 0, wenn dicht daneben etwas darauf steht, etwa ein Kopf auf dem Hals. y: wie weit die Fläche dort noch reicht, in Blöcken. */
-  vec2 openFace(vec2 from, vec3 A, vec3 n, vec2 dir) {
-    vec2 open = vec2(1.0, 0.15);
-    float reach = within(A, 0.15) * perBlock(A);
-    bool on = true;
+  /** 0, wenn in Richtung dir dicht neben der Kante etwas auf der Fläche durch A steht, etwa ein Kopf auf dem Hals. */
+  float openFace(vec2 from, vec3 A, vec3 n, vec2 dir) {
+    float open = 1.0, reach = within(A, 0.15) * perBlock(A);
     for (int i = 1; i <= 8; i++) {
       float part = float(i) / 8.0;
       vec2 q = from + dir * uTexel * (0.7 * float(i) + reach * part * part);
       if (q != clamp(q, 0.0, 1.0)) break;
       float d = texture2D(tDepth, q).r;
-      vec3 S = viewPos(q, d);
-      float up = d < 1.0 ? dot(n, S - A) : -1.0;
-      if (on && abs(up) > 0.006) {
-        on = false;
-        // Wo der Blick dort die Ebene der Fläche träfe, endet sie spätestens.
-        vec3 ray = viewPos(q, 0.5);
-        float along = dot(n, ray);
-        if (abs(along) > 1e-5) open.y = length(ray * (dot(n, A) / along) - A);
-      }
       if (d >= 1.0) break;
-      if (up > 0.012) open.x = min(open.x, smoothstep(0.05, 0.15, length(S - A)));
+      vec3 to = viewPos(q, d) - A;
+      if (dot(n, to) > 0.012) open = min(open, smoothstep(0.05, 0.15, length(to)));
     }
     return open;
   }
-  /** Ist die Kante lang und die Fläche breit genug? Winzige Ecken und Ränder wie an der zweiten Schicht würden sonst zu hellen Flecken. */
-  float bigFace(vec2 from, vec3 A, vec3 n, vec2 dir) {
-    vec2 side = vec2(-dir.y, dir.x), near = openFace(from, A, n, dir);
-    if (near.x * near.y <= 0.0) return 0.0;
-    return near.x * smoothstep(0.035, 0.065, near.y + openFace(from, A, n, -dir).y) * smoothstep(0.05, 0.08, openFace(from, A, n, side).y + openFace(from, A, n, -side).y);
+  /** Liegt der Punkt A, um E verschoben, noch sichtbar auf derselben Fläche? */
+  bool stillOn(vec3 A, vec3 n, vec3 E, out vec2 q) {
+    vec4 clip = uProj * vec4(A + E, 1.0);
+    q = clip.xy / clip.w * 0.5 + 0.5;
+    if (q != clamp(q, 0.0, 1.0)) return true;
+    float d = texture2D(tDepth, q).r;
+    return d < 1.0 && dot(octDecode(texture2D(tInfo, q).xy), n) > 0.95 && abs(dot(n, viewPos(q, d) - A)) < 0.006;
+  }
+  /** Ist die Kante zwischen P und Q ein Stück weiter immer noch da und frei? Sonst bliebe von verdeckten Kanten wie am Ärmelrand nur die Ecke als heller Fleck. */
+  float goesOn(vec3 P, vec3 N, vec3 Q, vec3 M, vec2 across) {
+    vec3 E = normalize(cross(N, M)) * within(P, 0.05);
+    float most = 0.0;
+    for (int i = 0; i < 2; i++) {
+      vec2 p, q;
+      if (stillOn(P, N, E, p) && stillOn(Q, M, E, q)) most = max(most, openFace(q, Q + E, M, across));
+      E = -E;
+    }
+    return most;
   }
   /** Berühren sich zwei Teile, ist der Schatten dazwischen lückenhaft, und ein schmaler Streifen bliebe hell. */
   float touching(vec3 P, vec3 N) {
@@ -95,6 +97,18 @@ export const EDGES = /* glsl */ `
       if (gap > 0.004 && gap < 0.16) return 1.0;
     }
     return 0.0;
+  }
+  /** Farbe des Schattens gleich neben einem solchen Streifen. */
+  vec3 shadeBeside(vec3 P, vec3 N, vec3 lost) {
+    vec3 down = -normalize(uSunView - N * dot(N, uSunView) + 1e-5);
+    for (int i = 1; i <= 4; i++) {
+      vec4 clip = uProj * vec4(P + down * 0.008 * float(i), 1.0);
+      vec2 q = clip.xy / clip.w * 0.5 + 0.5;
+      if (q != clamp(q, 0.0, 1.0)) break;
+      float d = texture2D(tDepth, q).r;
+      if (d < 1.0 && abs(dot(N, viewPos(q, d) - P)) < 0.004 && lit(texture2D(tInfo, q).z) < 0.02) return texture2D(tColor, q).rgb;
+    }
+    return lost;
   }
   /** 0, wenn zwischen diesem Punkt und der Sonne gleich etwas im Weg ist. Der zufällige Start macht den Übergang über viele Teilbilder weich. */
   float sunReaches(vec3 from) {
@@ -154,7 +168,8 @@ export const EDGES = /* glsl */ `
     }
     if (best > 0.01 && dot(across, across) > 1e-4) {
       across = normalize(across);
-      best *= min(bigFace(at, Qb, Mb, across), bigFace(vUv, P, N, -across));
+      best *= min(openFace(at, Qb, Mb, across), openFace(vUv, P, N, -across));
+      if (best > 0.01) best *= goesOn(P, N, Qb, Mb, across);
       if (best > 0.01) glow = max(glow, best * sunReaches(P + normalize(N + Mb) * 0.02));
     }
     // Umriss zur Sonne hin. Böden bleiben außen vor, sonst leuchtet der Horizont.
@@ -162,10 +177,19 @@ export const EDGES = /* glsl */ `
     if (info.a < 0.75 || dot(away, away) < 0.05 || aside < 0.05) return;
     away = normalize(away);
     // Steht die Sonne genau hinter der Kamera, zeigt kein Umriss zu ihr.
-    float rim = smoothstep(0.1, 0.5, dot(away, uSunView.xy / aside)) * smoothstep(0.05, 0.3, aside) * smoothstep(0.05, 0.15, drop);
+    float rim = smoothstep(0.1, 0.5, dot(away, uSunView.xy / aside)) * smoothstep(0.05, 0.3, aside) * smoothstep(0.04, 0.08, drop);
     if (dot(N, uSunView) > 0.02) rim *= smoothstep(0.0, 0.3, lit(info.z));
     if (rim < 0.01) return;
-    rim *= bigFace(vUv, P, N, -away);
+    // Zählt nur, wenn auch der grobe Umriss zur Sonne zeigt. Kleine Stufen darin, etwa am Ärmelrand, ergäben sonst helle Flecken.
+    vec2 coarse = vec2(0.0);
+    float around = max(within(P, 0.05) * perBlock(P), wide * 1.5), above;
+    for (int i = 0; i < 12; i++) {
+      float a = float(i) * 0.5235987756 + turn;
+      vec2 dir = vec2(cos(a), sin(a));
+      // Auch hinter einer schmalen Lücke ist draußen, etwa zwischen Arm und Körper.
+      for (int k = 1; k <= 5; k++) if (dropAt(vUv + dir * uTexel * mix(wide, around, float((k - 1) * (k - 1)) / 16.0), P, N, eps, above) > 0.04) { coarse += dir; break; }
+    }
+    if (dot(coarse, coarse) > 0.5) rim *= smoothstep(0.1, 0.5, dot(normalize(coarse), uSunView.xy / aside));
     if (rim > 0.01) rim *= sunReaches(P + vec3(away * (wide + 1.5) / perBlock(P), 0.0));
     line *= 1.0 - rim * uHighlight;
     // Liegt gleich daneben schon eine leuchtende Kante, reicht diese eine Linie.
@@ -199,7 +223,7 @@ export const EDGES = /* glsl */ `
 
     if (uSunEdges) {
       float leak = lit(info.z) > 0.02 && dot(N, uSunView) > 0.05 ? touching(P, N) : 0.0, peak = max(color.r, max(color.g, color.b));
-      color.rgb *= mix(vec3(1.0), 0.25 * pow(max(color.rgb, 1e-4) / max(peak, 1e-4), vec3(uShadowSaturation)), leak);
+      if (leak > 0.0) color.rgb = shadeBeside(P, N, color.rgb * 0.25 * pow(max(color.rgb, 1e-4) / max(peak, 1e-4), vec3(uShadowSaturation)));
       bright = color.rgb;
       sunLines(info, P, N, eps, line, glow, bright, outward);
       // Sonst bricht die dunkle Kontur die helle Linie an schmalen Stellen auf.
