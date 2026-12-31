@@ -1,0 +1,4 @@
+# Überall gleiche Zeilenenden, auch wenn Windows sie sonst umstellt
+* text=auto eol=lf
+*.bat text eol=crlf
+*.ico binary
