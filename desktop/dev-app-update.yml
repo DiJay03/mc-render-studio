@@ -1,0 +1,3 @@
+provider: generic
+url: http://localhost:5210
+updaterCacheDirName: mc-render-studio-updater-test

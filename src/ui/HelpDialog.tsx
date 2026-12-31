@@ -1,0 +1,44 @@
+import { useEffect, useRef } from 'react';
+import { SHORTCUTS } from '../core/shortcuts';
+import { useStore } from '../core/store';
+
+const STEPS: [string, string][] = [
+  ['Skin laden', 'Skin-PNG auf das Fenster ziehen. Ist eine Figur ausgewählt, zieht sie ihn an, sonst entsteht eine neue.'],
+  ['Pose wählen', 'Figur anklicken und rechts eine Pose wählen. Ein zweiter Klick auf ein Körperteil wählt nur dieses, dann mit dem Gizmo drehen.'],
+  ['Items und Modelle dazustellen', 'Figur auswählen und Item-PNG auf das Fenster ziehen, dann liegt es in der Hand. Auch .bbmodel-Dateien gehen, unter „Hängt an“ kommen sie an Hand, Kopf oder Rücken.'],
+  ['Minecraft-Welt laden', 'Eine .schem-, .schematic- oder .litematic-Datei auf das Fenster ziehen. Die Figur steht danach mitten im Gelände.'],
+  ['Texturepack laden', 'Die ZIP-Datei auf das Fenster ziehen. Schematics, Items, Pflanzen und Partikel nehmen dann seine Bilder. Verwalten rechts unter „Texturen“.'],
+  ['Landschaft bauen', 'Unter „Hinzufügen“ gibt es Blöcke, Pflanzen, Wasser, Wolken, Sonne, Lichtsäulen und 48 Effekte. Bei Blöcken eine Grundlage wählen, dann mit B in den Baumodus.'],
+  ['Look und Hintergrund', 'Rechts unter „Umgebung“ Himmel, Verläufe und Formen wählen, unter „Look“ Stil, Linien, Nebel und Nebelwände.'],
+  ['Kamera einrichten', 'Mit C durch die Kamera schauen, dann ziehen und mit dem Mausrad fahren. „Eigenes Fenster“ zeigt das Kamerabild auf dem zweiten Bildschirm.'],
+  ['Bild exportieren', 'Oben rechts Größe und Qualität wählen und als PNG speichern.'],
+];
+
+export function HelpDialog() {
+  const open = useStore((s) => s.dialog === 'help');
+  const ref = useRef<HTMLDialogElement>(null);
+  const close = () => useStore.getState().set({ dialog: null });
+  useEffect(() => { if (open) ref.current?.showModal(); }, [open]);
+  if (!open) return null;
+  return (
+    <dialog ref={ref} className="help" aria-labelledby="help-title" onClose={close} onClick={(e) => { if (e.target === ref.current) ref.current?.close(); }}>
+      <div className="help-body">
+        <header><h2 id="help-title">Hilfe</h2><button onClick={() => ref.current?.close()}>Schließen</button></header>
+        <section>
+          <h3>In neun Schritten zum Bild</h3>
+          <ol>{STEPS.map(([title, text]) => <li key={title}><strong>{title}</strong> {text}</li>)}</ol>
+        </section>
+        <div className="help-keys">
+          {SHORTCUTS.map((g) => (
+            <section key={g.group}>
+              <h3>{g.group}</h3>
+              <dl>{g.keys.map(([k, text]) => <div key={k}><dt>{k}</dt><dd>{text}</dd></div>)}</dl>
+            </section>
+          ))}
+        </div>
+        <p className="muted">Regler: ziehen oder die Zahl daneben anklicken und eintippen, Doppelklick stellt den Standardwert ein.</p>
+        <p className="muted">Ausführliche Anleitung: README.md im Programmordner. Auf dem Mac gilt die Befehlstaste statt Strg.</p>
+      </div>
+    </dialog>
+  );
+}

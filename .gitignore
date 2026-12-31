@@ -1,0 +1,7 @@
+node_modules
+dist
+desktop/node_modules
+desktop/app
+desktop/release
+.vitest
+tests/fixtures/fahrrad.bbmodel

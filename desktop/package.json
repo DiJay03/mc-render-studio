@@ -1,0 +1,65 @@
+{
+  "name": "mc-render-studio-desktop",
+  "productName": "MC Render Studio",
+  "version": "2.0.1",
+  "description": "3D-Editor und Renderer für Minecraft-Szenen",
+  "author": "MC Render Studio",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "app": "npm --prefix .. run build && node copy.mjs",
+    "start": "npm run app && electron .",
+    "installer": "npm run app && electron-builder --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "local.mc-render-studio",
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://example.invalid/mc-render-studio",
+        "channel": "latest"
+      }
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "updates.cjs",
+      "app/**/*"
+    ],
+    "electronLanguages": [
+      "de",
+      "en-US"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "MC-Render-Studio-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "MC Render Studio",
+      "deleteAppDataOnUninstall": false,
+      "installerLanguages": [
+        "de_DE"
+      ],
+      "language": "1031"
+    }
+  },
+  "updateSource": "DiJay03/mc-render-studio",
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  }
+}

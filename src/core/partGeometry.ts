@@ -1,0 +1,131 @@
+import { BufferAttribute, BufferGeometry } from 'three';
+import type { Vec3 } from './nodes';
+import { LINEAR } from './pixels';
+import { FACES, faceCells, PART_DEFS, partBox, pixelAt, type Face, type OverlayMode, type Part, type SkinPixels } from './skin';
+
+/** Baut ein Körperteil mit einem Rechteck pro Skin-Pixel und der Farbe an den Ecken.
+ *  Ohne Textur gibt es weder Weichzeichnen noch Farbränder, egal wie groß gerendert wird.
+ *  Materialgruppe 0 = deckend, 1 = halbtransparent (z. B. Brillengläser). */
+export function buildPart(part: Part, slim: boolean, overlay: OverlayMode, skin: SkinPixels, glow: SkinPixels | null = null): BufferGeometry {
+  const k = skin.size / 64;
+  const def = PART_DEFS[part];
+  const box = partBox(part, slim);
+  const max = box.min.map((m, i) => m + box.size[i]) as Vec3;
+  const cells = box.size.map((s) => s * k) as Vec3;
+  const layers = [0, 1].map(() => ({ pos: [] as number[], nor: [] as number[], col: [] as number[], glow: [] as number[] }));
+
+  const quad = (corners: Vec3[], axis: number, dir: number, rgba: number[], layer: number, shine: number[]) => {
+    const [a, b, , d] = corners;
+    const [i, j] = [(axis + 1) % 3, (axis + 2) % 3];
+    const cross = (b[i] - a[i]) * (d[j] - a[j]) - (b[j] - a[j]) * (d[i] - a[i]);
+    const order = cross * dir > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+    const normal = [0, 0, 0];
+    normal[axis] = dir;
+    for (const n of order) {
+      layers[layer].pos.push(...corners[n].map((p) => p / 16));
+      layers[layer].nor.push(...normal);
+      layers[layer].col.push(...rgba);
+      if (glow) layers[layer].glow.push(...shine);
+    }
+  };
+  /** Rechteck senkrecht zu `axis` auf Höhe `at`, aufgespannt über die Achsen t und u. */
+  const rect = (axis: number, at: number, t: number, t0: number, t1: number, u: number, u0: number, u1: number): Vec3[] =>
+    [[t0, u0], [t1, u0], [t1, u1], [t0, u1]].map(([tv, uv]) => { const p: Vec3 = [0, 0, 0]; p[axis] = at; p[t] = tv; p[u] = uv; return p; });
+
+  const read = (f: Face, c: Vec3, uv: readonly [number, number]) => {
+    const [x, y] = pixelAt(f, c, cells, [uv[0] * k, uv[1] * k]);
+    const i = (y * skin.size + x) * 4;
+    return skin.data.subarray(i, i + 4);
+  };
+  /** Farbe im Leucht-Skin, schwarz = leuchtet nicht. Er darf eine andere Auflösung haben. */
+  const shineOf = (f: Face, c: Vec3, uv: readonly [number, number]) => {
+    if (!glow) return [0, 0, 0];
+    const [x, y] = pixelAt(f, c, cells, [uv[0] * k, uv[1] * k]).map((n) => Math.floor((n * glow.size) / skin.size));
+    const p = glow.data.subarray((y * glow.size + x) * 4);
+    return [0, 1, 2].map((i) => (LINEAR[p[i]] * p[3]) / 255);
+  };
+  const color = (p: Uint8ClampedArray) => [LINEAR[p[0]], LINEAR[p[1]], LINEAR[p[2]]];
+
+  const addLayer = (uv: readonly [number, number], grow: number, mode: 'base' | '3d' | 'flat') => {
+    const line = (axis: number, n: number) => box.min[axis] - grow + (n / cells[axis]) * (box.size[axis] + 2 * grow);
+    // 0 = leer, 1 = halbtransparent, 2 = deckend. Die Grundschicht ist wie im Spiel immer deckend.
+    const solidity = (f: Face, c: Vec3) => { const a = read(f, c, uv)[3]; return mode === 'base' || a > 250 ? 2 : a > 12 ? 1 : 0; };
+
+    for (const f of FACES) for (const c of faceCells(f, cells)) {
+      const own = solidity(f, c);
+      if (!own) continue;
+      const px = read(f, c, uv);
+      const rgba = [...color(px), own === 2 ? 1 : px[3] / 255];
+      const layer = own === 2 ? 0 : 1, shine = shineOf(f, c, uv);
+      const [t, u] = [0, 1, 2].filter((i) => i !== f.axis);
+      const outer = f.dir > 0 ? max[f.axis] + grow : box.min[f.axis] - grow;
+      const inner = f.dir > 0 ? max[f.axis] : box.min[f.axis];
+      const top = rect(f.axis, outer, t, line(t, c[t]), line(t, c[t] + 1), u, line(u, c[u]), line(u, c[u] + 1));
+      quad(top, f.axis, f.dir, rgba, layer, shine);
+      if (mode === 'flat') quad(top, f.axis, -f.dir, rgba, layer, shine);
+      if (mode !== '3d') continue;
+
+      // Seitenwände zu leeren Nachbarn geben dem Pixel Dicke. An Quaderkanten liegt der Nachbar auf der nächsten Seite.
+      const neighbour = (axis: number, dir: number) => {
+        const n = [...c] as Vec3;
+        n[axis] += dir;
+        return n[axis] >= 0 && n[axis] < cells[axis] ? solidity(f, n) : solidity({ axis, dir } as Face, c);
+      };
+      for (const [along, across] of [[t, u], [u, t]]) for (const dir of [-1, 1]) {
+        const other = neighbour(along, dir);
+        if (other === 2 || (other === 1 && own === 1)) continue;
+        const edge = line(along, c[along] + (dir > 0 ? 1 : 0));
+        let from = line(across, c[across]), to = line(across, c[across] + 1);
+        // An Ecken würden zwei Wände dieselbe Fläche belegen und flimmern: Nur eine Seite füllt die Ecke.
+        if (f.axis > across) {
+          if (c[across] === 0 && neighbour(across, -1)) from = box.min[across];
+          if (c[across] === cells[across] - 1 && neighbour(across, 1)) to = max[across];
+        }
+        quad(rect(along, edge, f.axis, inner, outer, across, from, to), along, dir, rgba, layer, shine);
+        if (dir > 0 ? c[along] === cells[along] - 1 : c[along] === 0) {
+          const base = dir > 0 ? max[along] : box.min[along];
+          quad(rect(f.axis, inner, along, base, edge, across, from, to), f.axis, -f.dir, rgba, layer, shine);
+        }
+      }
+    }
+  };
+  addLayer(def.uv, 0, 'base');
+  if (overlay !== 'off') addLayer(def.overlayUv, def.inflate, overlay);
+
+  const geometry = new BufferGeometry();
+  const join = (key: 'pos' | 'nor' | 'col' | 'glow') => {
+    const out = new Float32Array(layers[0][key].length + layers[1][key].length);
+    out.set(layers[0][key]);
+    out.set(layers[1][key], layers[0][key].length);
+    return out;
+  };
+  geometry.setAttribute('position', new BufferAttribute(join('pos'), 3));
+  geometry.setAttribute('normal', new BufferAttribute(join('nor'), 3));
+  geometry.setAttribute('color', new BufferAttribute(join('col'), 4));
+  if (glow) geometry.setAttribute('glow', new BufferAttribute(join('glow'), 3));
+  const solid = layers[0].pos.length / 3, glass = layers[1].pos.length / 3;
+  geometry.addGroup(0, solid, 0);
+  if (glass) geometry.addGroup(solid, glass, 1);
+  return geometry;
+}
+
+/** Schlichter Quader für den Auswahlrahmen, in Höhe `cut` geteilt, damit er dort knicken kann. Ecken in Pixeln. */
+export function buildFrame(min: Vec3, max: Vec3, cut?: number): BufferGeometry {
+  const pos: number[] = [], nor: number[] = [], stops = cut === undefined ? [min[1], max[1]] : [min[1], cut, max[1]];
+  for (let s = 1; s < stops.length; s++) {
+    const lo: Vec3 = [min[0], stops[s - 1], min[2]], hi: Vec3 = [max[0], stops[s], max[2]];
+    for (const { axis, dir } of FACES) {
+      if (axis === 1 && (dir > 0 ? s < stops.length - 1 : s > 1)) continue;
+      const [t, u] = [(axis + 1) % 3, (axis + 2) % 3];
+      const c = [[lo[t], lo[u]], [hi[t], lo[u]], [hi[t], hi[u]], [lo[t], hi[u]]].map(([a, b]) => { const p: Vec3 = [0, 0, 0]; p[axis] = dir > 0 ? hi[axis] : lo[axis]; p[t] = a; p[u] = b; return p; });
+      const n = [0, 0, 0];
+      n[axis] = dir;
+      for (const k of dir > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) { pos.push(...c[k].map((v) => v / 16)); nor.push(...n); }
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
+  g.addGroup(0, pos.length / 3, 0);
+  return g;
+}

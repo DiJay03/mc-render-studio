@@ -1,0 +1,53 @@
+import { readZip, unzip, type ZipEntry } from './zip';
+
+/** Ein Minecraft-Texturepack (Java Edition). Texturen heißen wie im Spiel, z. B. „block/oak_planks“. */
+export interface Pack {
+  description: string;
+  textures: Map<string, ZipEntry>;
+  /** Hat die Textur eine Beschreibung ihrer Animation? Dann zählt nur das erste Bild. */
+  animated: Set<string>;
+  read: (texture: string) => Promise<Uint8Array | null>;
+}
+type Json = Record<string, unknown>;
+const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** Formatnummern stehen als Zahl oder als [Haupt, Neben] da. */
+const major = (v: unknown): number | null => (typeof v === 'number' ? v : Array.isArray(v) && typeof v[0] === 'number' ? v[0] : null);
+function rangeOf(o: Json): [number, number] | null {
+  const f = o.formats ?? o.supported_formats;
+  const low = major(o.min_format) ?? (isObj(f) ? major(f.min_inclusive) : major(f)), high = major(o.max_format) ?? (isObj(f) ? major(f.max_inclusive) : Array.isArray(f) ? major(f[1]) : major(f));
+  return low === null ? null : [low, high ?? low];
+}
+/** Beschreibungen sind Text mit §-Farbcodes oder verschachtelte Textteile. */
+const plain = (v: unknown): string => (typeof v === 'string' ? v.replace(/§./g, '') : Array.isArray(v) ? v.map(plain).join('') : isObj(v) ? plain(v.text ?? '') + plain(v.extra ?? '') : '');
+
+export async function openPack(bytes: Uint8Array): Promise<Pack> {
+  const files = readZip(bytes), names = [...files.keys()];
+  if (names.some((n) => /(^|\/)textures\/blocks\//.test(n)) && !names.some((n) => /(^|\/)textures\/block\//.test(n)))
+    throw new Error(names.some((n) => n.endsWith('manifest.json')) ? 'Das ist ein Pack für die Bedrock Edition. Gebraucht wird eins für die Java Edition.' : 'Das Pack ist für Minecraft 1.12 oder älter. Bitte eine neuere Fassung (ab 1.13) verwenden.');
+  // Manche ZIPs enthalten den Pack-Ordner statt seines Inhalts.
+  const inner = names.filter((n) => /(^|\/)assets\/minecraft\/textures\//.test(n)).map((n) => n.slice(0, n.search(/(^|\/)assets\/minecraft\/textures\//)).replace(/([^/])$/, '$1/')).sort((a, b) => a.length - b.length)[0];
+  if (inner === undefined) throw new Error('Darin sind keine Minecraft-Texturen (der Ordner „assets/minecraft/textures“ fehlt).');
+  const meta = files.get(`${inner}pack.mcmeta`);
+  let info: Json = {};
+  if (meta) try { info = JSON.parse(new TextDecoder().decode(await unzip(bytes, meta)).replace(/^\uFEFF/, '')) as Json; } catch { /* ohne Beschreibung geht es auch */ }
+  const pack = isObj(info.pack) ? info.pack : {}, newest = Math.max(rangeOf(pack)?.[1] ?? 0, major(pack.pack_format) ?? 0);
+  // Zusatzordner für bestimmte Spielversionen: Es gilt die neueste Version, die das Pack kennt.
+  const overlays = isObj(info.overlays) && Array.isArray(info.overlays.entries) ? info.overlays.entries.filter(isObj) : [];
+  const roots = [inner, ...overlays.filter((o) => { const r = rangeOf(o); return typeof o.directory === 'string' && r && newest >= r[0] && newest <= r[1]; }).map((o) => `${inner}${o.directory}/`)];
+  const textures = new Map<string, ZipEntry>(), animated = new Set<string>();
+  for (const root of roots) {
+    const base = `${root}assets/minecraft/textures/`;
+    for (const n of names) {
+      if (!n.startsWith(base)) continue;
+      if (n.endsWith('.png')) textures.set(n.slice(base.length, -4), files.get(n)!);
+      else if (n.endsWith('.png.mcmeta')) animated.add(n.slice(base.length, -11));
+    }
+  }
+  return { description: plain(pack.description).trim(), textures, animated, read: async (t) => { const e = textures.get(t); return e ? unzip(bytes, e) : null; } };
+}
+
+/** Verweis auf ein Pack in Projekten: Prüfsumme und Name, damit ein fehlendes Pack benannt werden kann. */
+export const packRef = (id: string, name: string) => `${id}|${name.replace(/\|/g, ' ').slice(0, 60)}`;
+export const packIdOf = (ref: string) => ref.slice(0, ref.indexOf('|'));
+export const packNameOf = (ref: string) => ref.slice(ref.indexOf('|') + 1);
+export const isPackRef = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{16}\|.{1,60}$/.test(v);
