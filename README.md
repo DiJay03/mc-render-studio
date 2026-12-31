@@ -17,10 +17,10 @@ Der Knopf mit dem Pfeil oben rechts sucht nach neuen Versionen. Gibt es eine, wi
 
 Dafür braucht das Programm eine **Update-Quelle**, die im selben Fenster eingetragen wird:
 
-- **GitHub:** `name/projekt`. Das Projekt muss öffentlich sein. Der Ablauf `.github/workflows/release.yml` ist fertig dabei: Ein neuer Tag wie `v2.1.0` baut das Programm und legt es dort als Veröffentlichung ab.
+- **GitHub:** `name/projekt`. Das Projekt muss öffentlich sein. Voreingestellt ist `DiJay03/mc-render-studio`. Neue Version herausgeben: Nummer in `desktop/package.json` erhöhen, hochladen und auf GitHub unter „Actions“ > „Neue Version veröffentlichen“ auf „Run workflow“ klicken.
 - **Eigener Webspace:** eine `https://`-Adresse zu einem Ordner mit den Dateien `latest.yml`, `….exe` und `….exe.blockmap` aus `desktop/release`.
 
-Soll das Programm die Quelle schon kennen, vor dem Bauen `updateSource` in `desktop/package.json` ausfüllen.
+Die voreingestellte Quelle steht als `updateSource` in `desktop/package.json`.
 
 ## Im Browser starten
 
