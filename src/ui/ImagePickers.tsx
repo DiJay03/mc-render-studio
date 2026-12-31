@@ -43,11 +43,11 @@ export function ImageChoice({ node, disabled }: { node: SceneNode; disabled: boo
   );
 }
 
-export function PackChoice({ node, disabled }: { node: SceneNode; disabled: boolean }) {
-  const { list } = usePacks(), value = node.props.pack as string, known = !value || list.some((e) => e.id === packIdOf(value));
+export function PackChoice({ node, disabled, prop = 'pack' }: { node: SceneNode; disabled: boolean; prop?: string }) {
+  const { list } = usePacks(), value = node.props[prop] as string, known = !value || list.some((e) => e.id === packIdOf(value));
   return (
     <div className="picker">
-      <select aria-label="Texturepack" value={known && value ? list.find((e) => e.id === packIdOf(value))!.ref : value} disabled={disabled} onChange={(e) => useStore.getState().setProp(node.id, 'pack', e.target.value)}>
+      <select aria-label="Texturepack" value={known && value ? list.find((e) => e.id === packIdOf(value))!.ref : value} disabled={disabled} onChange={(e) => useStore.getState().setProp(node.id, prop, e.target.value)}>
         <option value="">Eingebaute Texturen</option>
         {list.map((e) => <option key={e.id} value={e.ref}>{e.name}</option>)}
         {!known && <option value={value}>{packNameOf(value)} (fehlt)</option>}

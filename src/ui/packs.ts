@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { create } from 'zustand';
+import { wearsArmor } from '../core/armor';
 import type { PackImages } from '../core/blocks';
 import { blockDef, materialOf, originOfCell } from '../core/blocks';
 import { updateNode } from '../core/doc';
@@ -168,7 +169,7 @@ export const applyPackToAll = (ref: string) => useStore.getState().apply((d) => 
 export function useMissingPacks(): string[] {
   const nodes = useStore((s) => s.doc.nodes), { list, ready } = usePacks();
   return useMemo(() => {
-    const used = new Set(Object.values(nodes).flatMap((n) => (n.type === 'blocks' && n.props.pack ? [n.props.pack as string] : [])));
+    const used = new Set(Object.values(nodes).flatMap((n) => (n.type === 'blocks' && n.props.pack ? [n.props.pack as string] : n.type === 'character' && n.props.armorPack && wearsArmor(n.props) ? [n.props.armorPack as string] : [])));
     return ready ? [...used].filter((r) => !list.some((e) => e.id === packIdOf(r))).map(packNameOf) : [];
   }, [nodes, list, ready]);
 }

@@ -8,8 +8,9 @@ const isFront = (f: Face) => f.axis === 2 && f.dir > 0;
 
 /** Baut ein Körperteil mit einem Rechteck pro Skin-Pixel und der Farbe an den Ecken.
  *  Ohne Textur gibt es weder Weichzeichnen noch Farbränder, egal wie groß gerendert wird.
+ *  Mit `shell` entsteht stattdessen eine Rüstungshülle, die so viele Pixel absteht.
  *  Materialgruppe 0 = deckend, 1 = halbtransparent (z. B. Brillengläser). */
-export function buildPart(part: Part, slim: boolean, overlay: OverlayMode, skin: SkinPixels, glow: SkinPixels | null = null, face: FaceArt | null = null): BufferGeometry {
+export function buildPart(part: Part, slim: boolean, overlay: OverlayMode, skin: SkinPixels, glow: SkinPixels | null = null, face: FaceArt | null = null, shell: number | null = null): BufferGeometry {
   const k = skin.size / 64;
   const def = PART_DEFS[part];
   const box = partBox(part, slim);
@@ -92,7 +93,11 @@ export function buildPart(part: Part, slim: boolean, overlay: OverlayMode, skin:
       }
     }
   };
-  addLayer(def.uv, 0, 'base');
+  // Rüstung ist nur eine Hülle mit Löchern; man sieht durch sie von innen auf die andere Seite.
+  if (shell !== null) {
+    addLayer(def.uv, shell, 'flat');
+    if (part === 'head') addLayer(def.overlayUv, shell + 0.5, 'flat');
+  } else addLayer(def.uv, 0, 'base');
   if (face) {
     // Bewegliches Gesicht: gleiche Fläche, nur feiner geteilt. So liegt nichts übereinander und nichts flimmert.
     const front: Face = { axis: 2, dir: 1 }, X = (x: number) => box.min[0] + x, Y = (y: number) => max[1] - y, z = max[2];
@@ -109,7 +114,7 @@ export function buildPart(part: Part, slim: boolean, overlay: OverlayMode, skin:
       for (const [at, dir] of [[lo, -1], [hi, 1]]) quad(rect(1, at, 0, a, b, 2, z, front), 1, dir, rgba, 0, [0, 0, 0]);
     }
   }
-  if (overlay !== 'off') addLayer(def.overlayUv, def.inflate, overlay);
+  if (overlay !== 'off' && shell === null) addLayer(def.overlayUv, def.inflate, overlay);
 
   const geometry = new BufferGeometry();
   const join = (key: 'pos' | 'nor' | 'col' | 'glow') => {

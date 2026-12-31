@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildFace, BUILTIN_EXPRESSIONS, detectFace, expressionOf, FACE_FIELDS, facePreview, frontColors, mirrorExpression, paintCells, readExpressions, skinFaceColors } from '../src/core/face';
+import { buildFace, BUILTIN_EXPRESSIONS, detectFace, expressionOf, FACE_FIELDS, facePreview, frontColors, mirrorExpression, inkFor, paintCells, readExpressions, skinFaceColors, strokeCells } from '../src/core/face';
 import { insertCharacter } from '../src/core/character';
 import { emptyDoc } from '../src/core/doc';
 import { buildPart } from '../src/core/partGeometry';
@@ -27,6 +27,7 @@ const colorsIn = (skin: SkinPixels, over: object, [x0, x1, y0, y1]: number[]) =>
   }
   return out;
 };
+const BLANK = '.'.repeat(1024);
 const css = (h: string) => rgb(h).join();
 
 describe('Mimik', () => {
@@ -56,7 +57,7 @@ describe('Mimik', () => {
   it('die Ausdrücke entsprechen den Standbildern', () => {
     const names: Record<string, string> = { [css(V.w)]: 'o', [css(V.e)]: 'x', [css(V.m)]: 'm', [css(V.s)]: '.' };
     for (const { name, value } of BUILTIN_EXPRESSIONS) {
-      if (name === 'Pfeifen') continue;
+      if (!FRAMES[name]) continue;
       const f = buildFace(skinOf(V, VIDEO), '3d', props(value))!;
       expect(Array.from({ length: 8 }, (_, y) => Array.from({ length: 12 }, (_, x) => names[f.at(1.25 + x / 2, 4.25 + y / 2).color.map(Math.round).join()]).join('')), name).toEqual(FRAMES[name]);
     }
@@ -70,16 +71,39 @@ describe('Mimik', () => {
     expect(colorsIn(skinOf(P, PLAIN), { shutR: 100 }, [5, 7, 4, 5]).has(css(P.e))).toBe(true);
   });
   it('malen geht vor, radieren holt das Gesicht zurück', () => {
-    const cell = 8 * 16 + 2, drawn = paintCells('.'.repeat(256), [cell], 'm'), f = buildFace(skinOf(P, PLAIN), '3d', props({ faceDraw: drawn }))!;
+    const cells = strokeCells([2, 8], [2, 8], 2), drawn = paintCells(BLANK, cells, 'm'), f = buildFace(skinOf(P, PLAIN), '3d', props({ faceDraw: drawn }))!;
     expect(f.at(1.25, 4.25).color.map(Math.round)).toEqual(rgb(P.m));
     expect(f.at(1.75, 4.25).color.map(Math.round)).toEqual(rgb(P.w));
-    expect(paintCells(drawn, [cell], '.')).toBe('');
+    expect(paintCells(drawn, cells, '.')).toBe('');
   });
   it('Gemaltes liegt auch über Haaren der zweiten Schicht', () => {
-    const skin = skinOf(P, PLAIN, 'hhhhhhhh/hhhhhhhh/hhhhhhhh/hhhhhhhh'), at = { faceDraw: paintCells('.'.repeat(256), [2 * 16 + 5], 'p') };
+    const skin = skinOf(P, PLAIN, 'hhhhhhhh/hhhhhhhh/hhhhhhhh/hhhhhhhh'), at = { faceDraw: paintCells(BLANK, strokeCells([5, 2], [5, 2], 2), 'p') };
     expect(buildFace(skin, '3d', props())!.raised).toHaveLength(0);
-    expect(buildFace(skin, '3d', props(at))!.raised).toMatchObject([{ x0: 2.5, x1: 3, y0: 1, y1: 1.5 }]);
+    expect(buildFace(skin, '3d', props(at))!.raised).toMatchObject([{ x0: 2.5, x1: 3, y0: 1, y1: 1.25 }, { x0: 2.5, x1: 3, y0: 1.25, y1: 1.5 }]);
     expect([...facePreview(skin, '3d', props(at), 16).subarray((2 * 16 + 5) * 4, (2 * 16 + 5) * 4 + 3)]).toEqual(rgb(P.e));
+  });
+  it('viertel Pixel, eigene Farben und ältere Zeichnungen', () => {
+    const skin = skinOf(P, PLAIN), one = paintCells(BLANK, strokeCells([9, 20], [9, 20], 1), 'A'), f = buildFace(skin, '3d', props({ faceDraw: one, faceInks: '#123456' }))!;
+    expect(f.at(2.3, 5.1).color).toEqual(rgb('#123456'));
+    expect(f.at(2.55, 5.1).color.map(Math.round)).toEqual(rgb(P.s));
+    expect(strokeCells([0, 0], [3, 1], 1)).toHaveLength(4);
+    expect(strokeCells([7, 7], [7, 7], 4)).toHaveLength(16);
+    const old = buildFace(skin, '3d', props({ faceDraw: paintCells('.'.repeat(256), [8 * 16 + 2], 'm') }))!;
+    expect([1.1, 1.4, 1.6].map((x) => old.at(x, 4.4).color.map(Math.round).join() === css(P.m))).toEqual([true, true, false]);
+  });
+  it('eigene Malfarben: Gemaltes behält seine, freie Plätze werden wiederverwendet', () => {
+    const a = inkFor(props(), '#111111', 'm')!, b = inkFor(props({ faceInks: a.faceInks }), '#222222', a.ch)!;
+    expect([a, b]).toEqual([{ ch: 'A', faceInks: '#111111' }, { ch: 'A', faceInks: '#222222' }]);
+    const used = props({ faceInks: '#111111', faceDraw: paintCells(BLANK, [5], 'A') });
+    expect(inkFor(used, '#222222', 'A')).toEqual({ ch: 'B', faceInks: '#111111,#222222' });
+    expect(inkFor(used, '#111111', 'm')!.ch).toBe('A');
+    const full = Array.from({ length: 26 }, (_, i) => `#0000${(i + 16).toString(16)}`).join();
+    expect(inkFor(props({ faceInks: full, faceDraw: paintCells(BLANK, [0], 'A') }), '#ffffff', 'm')!.ch).toBe('B');
+  });
+  it('alle fertigen Ausdrücke unterscheiden sich', () => {
+    const skin = skinOf(V, VIDEO), looks = BUILTIN_EXPRESSIONS.map((e) => facePreview(skin, '3d', props(e.value), 32).join());
+    expect(BUILTIN_EXPRESSIONS).toHaveLength(25);
+    expect(new Set(looks).size).toBe(25);
   });
   it('eigene Farben beginnen mit denen aus dem Skin', () => {
     const skin = skinOf(P, PLAIN);
@@ -102,10 +126,10 @@ describe('Mimik', () => {
     }
   });
   it('spiegeln und wieder zurück, fremde Dateien werden geprüft', () => {
-    const smirk = { ...BUILTIN_EXPRESSIONS.find((p) => p.name === 'Schmunzeln')!.value, shutR: 100, lookX: 50, faceDraw: paintCells('.'.repeat(256), [0], 'm') };
-    expect(mirrorExpression(smirk)).toMatchObject({ shutL: 100, shutR: 50, lookX: -50, cornerR: 'up', cornerL: 'none', faceDraw: paintCells('.'.repeat(256), [15], 'm') });
+    const smirk = { ...BUILTIN_EXPRESSIONS.find((p) => p.name === 'Schmunzeln')!.value, shutR: 100, lookX: 50, faceDraw: paintCells(BLANK, [0], 'm') };
+    expect(mirrorExpression(smirk)).toMatchObject({ shutL: 100, shutR: 50, lookX: -50, cornerR: 'up', cornerL: 'none', faceDraw: paintCells(BLANK, [31], 'm') });
     expect(mirrorExpression(mirrorExpression(smirk))).toEqual(smirk);
-    expect(readExpressions([{ name: 'A', value: { shutR: 999, mouthOn: 'ja', cornerL: 'quer', faceDraw: 'xx' } }, { name: 'B', value: {} }, null, { name: 'C' }])).toEqual([{ name: 'A', value: { ...expressionOf(base), shutR: 100 } }]);
+    expect(readExpressions([{ name: 'A', value: { shutR: 999, mouthOn: 'ja', cornerL: 'quer', faceDraw: 'xx', faceInks: 'rot' } }, { name: 'B', value: {} }, null, { name: 'C' }])).toEqual([{ name: 'A', value: { ...expressionOf(base), shutR: 100 } }]);
     expect(readExpressions(JSON.parse(JSON.stringify([{ name: 'S', value: smirk }])))[0].value).toEqual(smirk);
   });
   it('neue Figuren starten ohne Mimik', () => {

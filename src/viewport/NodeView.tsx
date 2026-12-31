@@ -7,6 +7,8 @@ import { buildItem, builtinItem, type Hold } from '../core/items';
 import { buildText, textStyle } from '../core/lettering';
 import { useItemImage } from '../ui/items';
 import { bendFrame, isBent, jointOf, splitAtJoint } from '../core/bend';
+import { ARMOR_ON, type Material } from '../core/armor';
+import { useArmorSkin } from '../ui/armor';
 import { buildFace, FACE_KEYS } from '../core/face';
 import { buildFrame, buildPart } from '../core/partGeometry';
 import { PART_DEFS, partBox, type OverlayMode, type Part } from '../core/skin';
@@ -219,8 +221,27 @@ function BodyPart({ node, selected }: { node: SceneNode; selected: boolean }) {
           </group>
         </group>
       ))}
+      {ARMOR_ON[part].map(({ slot, grow }) => figure.props[slot] !== 'none' && <Armor key={slot} node={node} figure={figure} material={figure.props[slot] as Material} legs={slot === 'armorLegs'} grow={grow} />)}
     </>
   );
+}
+
+/** Ein Rüstungsteil an einem Körperteil. Es bewegt und biegt sich mit ihm. */
+function Armor({ node, figure, material, legs, grow }: { node: SceneNode; figure: SceneNode; material: Material; legs: boolean; grow: number }) {
+  const skin = useArmorSkin(figure.props.armorPack as string, material, legs, figure.props.armorColor as string), part = node.props.part as Part;
+  const whole = useMemo(() => skin && buildPart(part, false, 'off', skin, null, null, grow), [part, skin, grow]);
+  const bent = isBent(node), frame = bendFrame(node), halo = useHalo(node.id);
+  const shapes = useMemo(() => { if (!whole) return []; if (!bent) return [whole]; const s = splitAtJoint(whole, node); return [s.rest, s.moved]; }, [whole, node.props.bend, node.scale[1], node.scale[2]]);
+  useEffect(() => () => { whole?.dispose(); }, [whole]);
+  useEffect(() => () => shapes.forEach((g) => g.dispose()), [shapes]);
+  return shapes.map((geometry, i) => (
+    <group key={i} position={i ? frame.position : undefined} rotation-x={i ? frame.angle : 0}>
+      <mesh geometry={geometry} scale={node.scale} layers={CONTENT} onBeforeRender={passShape} castShadow={flag(figure, 'castShadow')} receiveShadow={flag(figure, 'receiveShadow')}>
+        <lookMaterial attach="material-0" vertexColors {...halo} />
+        <lookMaterial attach="material-1" vertexColors transparent {...halo} />
+      </mesh>
+    </group>
+  ));
 }
 
 function Item({ node, selected }: { node: SceneNode; selected: boolean }) {

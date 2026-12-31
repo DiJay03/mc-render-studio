@@ -4,6 +4,7 @@
 
 import type { Cells } from './blocks';
 import { EFFECTS, effectOf, isSolid, type EffectKind } from './effects';
+import { ARMOR_FIELDS } from './armor';
 import { FACE_FIELDS } from './face';
 import { isPackRef } from './pack';
 import { BIOMES } from './packBlocks';
@@ -124,7 +125,7 @@ export const NODE_DEFS: Record<NodeType, NodeDef> = {
       ...surface,
       glow(),
       { key: 'glowSkin', label: 'Leucht-Skin', kind: 'asset', default: '', showIf: (p) => (p.glow as number) > 0 },
-      ...glowPixels, ...halo, ...FACE_FIELDS,
+      ...glowPixels, ...halo, ...FACE_FIELDS, ...ARMOR_FIELDS,
     ],
   },
   /** Körperteil einer Figur. Fest eingebaut: beweglich, aber nicht löschbar oder umhängbar. */

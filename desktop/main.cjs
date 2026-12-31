@@ -34,7 +34,7 @@ function open() {
   const last = lastWindow('fenster');
   win = new BrowserWindow({
     width: 1440, height: 900, ...(last && { x: last.x, y: last.y, width: last.width, height: last.height }), minWidth: 900, minHeight: 600,
-    title: NAME, backgroundColor: '#21252b', show: false,
+    title: `${NAME} ${app.getVersion()}`, backgroundColor: '#21252b', show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false },
   });
   if (!last || last.maximized) win.maximize();

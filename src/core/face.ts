@@ -28,18 +28,48 @@ export const COLOR_FIELDS: Field[] = [
   { key: 'faceOwn', label: 'Eigene Farben', kind: 'bool', default: false, showIf: on },
   color('faceSkin', 'Lider und Haut', '#d99a6c'), color('faceWhite', 'Augenweiß', '#ffffff'), color('faceIris', 'Augenfarbe', '#2c6fb5'), color('faceMouth', 'Mund', '#b06a4a'), color('faceHair', 'Haare', '#4a2b1a'),
 ];
-/** 16 × 16 Zeichen, eins je halbem Pixel: `s` Haut, `w` Augenweiß, `p` Pupille, `m` Mund, `h` Haare, `.` nicht bemalt. Leer = nichts gemalt. */
-const DRAW: Field = { key: 'faceDraw', label: 'Gemaltes', kind: 'text', default: '', max: 256, showIf: () => false };
-const isDrawing = (v: unknown): v is string => typeof v === 'string' && /^[.swpmh]{256}$/.test(v);
-export const drawingOf = (p: Props) => (isDrawing(p.faceDraw) ? p.faceDraw : '.'.repeat(256));
-/** Malt halbe Pixel. Ist nichts mehr bemalt, bleibt das Feld leer. */
+/** So viele Felder hat das Malfeld je Seite; ein Feld ist ein viertel Skin-Pixel. */
+export const DRAW_SIZE = 32;
+const BLANK = '.'.repeat(DRAW_SIZE * DRAW_SIZE);
+/** Ein Zeichen je Feld: `s` Haut, `w` Augenweiß, `p` Pupille, `m` Mund, `h` Haare, `A`–`Z` eigene Farbe aus `faceInks`, `.` nicht bemalt. Leer = nichts gemalt. */
+const DRAW: Field = { key: 'faceDraw', label: 'Gemaltes', kind: 'text', default: '', max: BLANK.length, showIf: () => false };
+/** Eigene Farben zum Malen, durch Kommas getrennt. */
+const INKS: Field = { key: 'faceInks', label: 'Malfarben', kind: 'text', default: '', max: 26 * 8, showIf: () => false };
+/** Bis Version 2.2 war das Feld halb so fein. */
+const readDrawing = (v: unknown): string => {
+  if (typeof v !== 'string' || !/^[.swpmhA-Z]+$/.test(v)) return '';
+  if (v.length === BLANK.length) return v === BLANK ? '' : v;
+  return v.length === 256 ? Array.from({ length: BLANK.length }, (_, i) => v[(i >> 6) * 16 + ((i % DRAW_SIZE) >> 1)]).join('') : '';
+};
+const readInks = (v: unknown): string => (typeof v === 'string' && /^#[0-9a-f]{6}(,#[0-9a-f]{6}){0,25}$/.test(v) ? v : '');
+export const drawingOf = (p: Props) => readDrawing(p.faceDraw) || BLANK;
+export const inksOf = (p: Props) => { const t = readInks(p.faceInks); return t ? t.split(',') : []; };
+/** Malt Felder an. Ist nichts mehr bemalt, bleibt der Text leer. */
 export const paintCells = (drawing: string, cells: number[], ch: string) => {
   const out = [...drawing];
-  for (const i of cells) if (i >= 0 && i < 256) out[i] = ch;
+  for (const i of cells) if (i >= 0 && i < out.length) out[i] = ch;
   return out.every((c) => c === '.') ? '' : out.join('');
 };
+/** Felder eines Pinselstrichs von `from` nach `to`, in Einheiten des Pinsels (1, 2 oder 4 Felder breit), ohne Lücken. */
+export function strokeCells(from: [number, number], to: [number, number], brush: number): number[] {
+  const steps = Math.max(1, Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1])), out = new Set<number>();
+  for (let i = 0; i <= steps; i++) {
+    const [bx, by] = [0, 1].map((a) => Math.round(from[a] + ((to[a] - from[a]) * i) / steps) * brush);
+    for (let y = by; y < by + brush; y++) for (let x = bx; x < bx + brush; x++) if (x >= 0 && y >= 0 && x < DRAW_SIZE && y < DRAW_SIZE) out.add(y * DRAW_SIZE + x);
+  }
+  return [...out];
+}
+/** Sucht einen Platz für eine eigene Farbe. Schon Gemaltes behält seine; ungenutzte Plätze werden wieder frei. */
+export function inkFor(p: Props, color: string, current: string): { ch: string; faceInks: string } | null {
+  const inks = inksOf(p), used = new Set(drawingOf(p)), letter = (i: number) => String.fromCharCode(65 + i), known = inks.indexOf(color);
+  if (known >= 0) return { ch: letter(known), faceInks: inks.join() };
+  const now = current.charCodeAt(0) - 65, free = now >= 0 && now < inks.length && !used.has(current) ? now : inks.length < 26 ? inks.length : inks.findIndex((_, i) => !used.has(letter(i)));
+  if (free < 0) return null;
+  inks[free] = color;
+  return { ch: letter(free), faceInks: inks.join() };
+}
 
-const EXPRESSION = [...EYE_FIELDS, ...MOUTH_FIELDS, DRAW];
+const EXPRESSION = [...EYE_FIELDS, ...MOUTH_FIELDS, DRAW, INKS];
 export const FACE_FIELDS: Field[] = [
   { key: 'faceOn', label: 'Mimik', kind: 'bool', default: false },
   /** 64 Zeichen, siehe `detectFace`. Leer = selbst erkennen. */
@@ -61,6 +91,23 @@ export const BUILTIN_EXPRESSIONS: Preset<Expression>[] = [
   face('Abwartend', { lookX: -100, lookY: -50, mouthWide: 3 }),
   face('Blick nach unten', { lookY: -50, mouthUp: 0.5 }),
   face('Reden', { mouthTall: 1.5 }),
+  face('Lächeln', { cornerR: 'up', cornerL: 'up' }),
+  face('Breites Lächeln', { mouthWide: 3, cornerR: 'up', cornerL: 'up' }),
+  face('Lachen', { shutR: 100, shutL: 100, mouthWide: 3, mouthTall: 1, cornerR: 'up', cornerL: 'up' }),
+  face('Jubeln', { mouthWide: 3, mouthTall: 1.5, cornerR: 'up', cornerL: 'up' }),
+  face('Schiefes Grinsen', { shutR: 50, mouthWide: 3, cornerR: 'up' }),
+  face('Zwinkern', { shutL: 100, cornerL: 'up' }),
+  face('Traurig', { shutR: 50, shutL: 50, cornerR: 'down', cornerL: 'down' }),
+  face('Enttäuscht', { lookY: -50, mouthWide: 3, cornerR: 'down', cornerL: 'down' }),
+  face('Genervt', { shutR: 50, shutL: 50, lookX: 100, mouthWide: 1.5, cornerR: 'down' }),
+  face('Misstrauisch', { shutL: 50, lookX: -100, mouthWide: 1.5, mouthSide: -0.5 }),
+  face('Seitenblick', { lookX: 100, mouthWide: 1.5, mouthSide: 0.5 }),
+  face('Blick nach oben', { lookY: 50, mouthWide: 1 }),
+  face('Oh', { mouthWide: 1, mouthTall: 1 }),
+  face('Rufen', { mouthWide: 3, mouthTall: 2, mouthUp: 0.5 }),
+  face('Müde', { shutR: 50, shutL: 50, mouthWide: 1 }),
+  face('Gähnen', { shutR: 100, shutL: 100, mouthWide: 1.5, mouthTall: 2, mouthUp: 0.5 }),
+  face('Augen zu', { shutR: 100, shutL: 100 }),
 ];
 /** Prüft fremde Daten (Speicher, importierte Datei). Fehlendes wird neutral. */
 export function readExpressions(data: unknown): Preset<Expression>[] {
@@ -71,7 +118,7 @@ export function readExpressions(data: unknown): Preset<Expression>[] {
       const v = e.value[f.key];
       if (f.kind === 'number') return [f.key, Number.isFinite(v) ? Math.min(f.max, Math.max(f.min, v)) : f.default];
       if (f.kind === 'choice') return [f.key, f.options.some((o) => o.value === v) ? v : f.default];
-      if (f.kind === 'text') return [f.key, isDrawing(v) ? v : ''];
+      if (f.kind === 'text') return [f.key, f.key === 'faceDraw' ? readDrawing(v) : readInks(v)];
       return [f.key, typeof v === 'boolean' ? v : f.default];
     }));
     return [{ name: e.name.trim(), value }];
@@ -80,7 +127,7 @@ export function readExpressions(data: unknown): Preset<Expression>[] {
 export function mirrorExpression(p: Props): Expression {
   const e = expressionOf(p);
   const flip = (v: PropValue) => -(v as number) || 0;
-  return { ...e, lookX: flip(e.lookX), mouthSide: flip(e.mouthSide), shutR: e.shutL, shutL: e.shutR, cornerR: e.cornerL, cornerL: e.cornerR, faceDraw: isDrawing(e.faceDraw) ? e.faceDraw.replace(/.{16}/g, (row) => [...row].reverse().join('')) : '' };
+  return { ...e, lookX: flip(e.lookX), mouthSide: flip(e.mouthSide), shutR: e.shutL, shutL: e.shutR, cornerR: e.cornerL, cornerL: e.cornerR, faceDraw: readDrawing(e.faceDraw).replace(/.{32}/g, (row) => [...row].reverse().join('')) };
 }
 
 const dist = (a: RGB, b: RGB) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -255,9 +302,16 @@ export function buildFace(skin: SkinPixels, overlay: OverlayMode, props: Props):
     for (const [key, x] of [['cornerR', x0 - 0.5], ['cornerL', x1]] as const) if (e[key] !== 'none') { const y = e[key] === 'up' ? top - 0.5 : end; add(x, x + 0.5, y, y + 0.5, paint, true); }
   }
 
-  if (isDrawing(e.faceDraw)) {
+  const drawing = readDrawing(e.faceDraw);
+  if (drawing) {
     const inks: Record<string, Shape['paint']> = { s: skinAt, w: () => ({ color: white ?? pal.white }), p: () => ({ color: iris ?? pal.iris }), m: () => ({ color: custom('faceMouth') ?? pal.mouth }), h: () => ({ color: custom('faceHair') ?? pal.hair }) };
-    [...e.faceDraw].forEach((ch, i) => { if (ch !== '.') { const x = (i % 16) / 2, y = (i >> 4) / 2; add(x, x + 0.5, y, y + 0.5, inks[ch], true); } });
+    inksOf(e).forEach((c, i) => { const own = rgb(c); inks[String.fromCharCode(65 + i)] = () => ({ color: own }); });
+    // Gleiche Felder nebeneinander werden ein Rechteck.
+    for (let i = 0; i < drawing.length; ) {
+      const ch = drawing[i], row = Math.floor(i / DRAW_SIZE), from = i;
+      while (i < (row + 1) * DRAW_SIZE && drawing[i] === ch) i++;
+      if (ch !== '.' && inks[ch]) add((from % DRAW_SIZE) / 4, (i - row * DRAW_SIZE) / 4, row / 4, (row + 1) / 4, inks[ch], true);
+    }
   }
 
   const grid = Array.from({ length: 8 * k + 1 }, (_, i) => i / k);
@@ -287,7 +341,7 @@ export function facePreview(skin: SkinPixels, overlay: OverlayMode, props: Props
   const art = buildFace(skin, overlay, props), src = reader(skin, overlay !== 'off'), out = new Uint8ClampedArray(n * n * 4);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const x = ((i + 0.5) / n) * 8, y = ((j + 0.5) / n) * 8;
-    const above = art?.raised.find((r) => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1);
+    const above = art?.raised.find((r) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1);
     const c = above?.color ?? (!art || (src.top(x, y) && !art.hidden[Math.floor(y) * 8 + Math.floor(x)]) ? src.at(x, y) : art.at(x, y).color);
     out.set([c[0], c[1], c[2], 255], (j * n + i) * 4);
   }

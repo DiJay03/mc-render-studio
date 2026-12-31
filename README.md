@@ -4,7 +4,7 @@ Lokaler 3D-Editor und Renderer für Minecraft-Szenen. Version 2.0.
 
 ## Windows-Programm
 
-`MC-Render-Studio-Setup-2.2.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
+`MC-Render-Studio-Setup-2.3.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
 
 - **„Der Computer wurde durch Windows geschützt“:** Das Programm ist nicht signiert, deshalb kennt Windows es nicht. „Weitere Informationen“ > „Trotzdem ausführen“.
 - **Bisher im Browser gearbeitet?** Projektdateien lassen sich normal öffnen. Eigene Posen, Looks und Kameras im Browser über „Exportieren“ sichern und im Programm importieren.
@@ -111,8 +111,11 @@ Regler: ziehen, mit den Pfeiltasten in kleinen Schritten ändern, Doppelklick st
   „Schwimmen“ und „Fliegen“ beginnen deshalb liegend: Figur mit G nach oben ziehen.
 - **Mimik:** Figur oder Kopf auswählen und unter „Mimik-Presets“ einen Ausdruck anklicken. Die kleinen Bilder zeigen ihn mit dem Skin dieser Figur. Augen und Mund lassen sich darunter einstellen, rechts und links sind die Seiten der Figur.
   Augenfarbe, Augenweiß, Hautton der Lider und Mund kommen aus dem Skin. Andere Farben gibt es unter „Gesichtsfarben“ > „Eigene Farben“.
-- **Eigene Mimik:** Unter „Eigene Mimik“ Farbe wählen und direkt ins Gesicht malen, jedes Feld ist ein halber Skin-Pixel. Die rechte Maustaste radiert. „Mimik speichern“ legt den Ausdruck als Preset ab, auch für andere Figuren und Projekte.
+- **Eigene Mimik:** Unter „Eigene Mimik“ Farbe wählen und direkt ins Gesicht malen. Der Pinsel ist einen ganzen, halben oder viertel Skin-Pixel groß, die rechte Maustaste radiert. „Mimik speichern“ legt den Ausdruck als Preset ab, auch für andere Figuren und Projekte.
+  Die Malfarben sind Vorschläge aus dem Skin. Unter „Farbe“ lässt sich jede andere einstellen, schon Gemaltes behält seine.
   Erkennt das Programm Augen oder Mund falsch, unter „Augen und Mund im Skin“ wählen, was es ist, und die Pixel im Gesicht anklicken.
+- **Rüstung:** Figur auswählen, dann unter „Rüstung“ einen ganzen Satz anziehen oder Helm, Brustpanzer, Hose und Stiefel einzeln wählen: Leder (mit Farbe), Kette, Kupfer, Eisen, Gold, Diamant, Netherit, dazu der Schildkrötenpanzer als Helm. Sie bewegt und biegt sich mit.
+  Unter „Texturen“ kommen die Bilder aus einem hochgeladenen Texturepack. Fehlt ein Teil darin, gilt die eingebaute Zeichnung.
 - **Eigene Posen** liegen im Speicher dieses Browsers und gelten für alle Projekte. Zum Sichern „Exportieren“ nutzen.
 
 ## Blockbench-Modelle

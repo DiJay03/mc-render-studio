@@ -4,6 +4,8 @@ import type { Part } from '../core/skin';
 import { setScale } from '../core/transform';
 import { NODE_DEFS, type Field, type PropValue, type SceneNode, type Vec3 } from '../core/nodes';
 import { useEffect } from 'react';
+import { ARMOR_KEYS } from '../core/armor';
+import { ArmorPanel } from './armor';
 import { FACE_KEYS } from '../core/face';
 import { FacePanel } from './FacePanel';
 import { FogWalls } from './FogWalls';
@@ -78,7 +80,7 @@ function NodeInspector({ node, locked, count }: { node: SceneNode; locked: boole
     else if (f.key === 'hold') apply((d) => changeItem(d, node.id, { hold: v }));
     else setProp(node.id, f.key, v);
   };
-  const shown = def.fields.filter((f) => !(node.type === 'character' && FACE_KEYS.has(f.key)) && (!f.showIf || f.showIf(node.props)));
+  const shown = def.fields.filter((f) => !(node.type === 'character' && (FACE_KEYS.has(f.key) || ARMOR_KEYS.has(f.key))) && (!f.showIf || f.showIf(node.props)));
   const fields = shown.length > 0 && !bone && ['', 'Ringe der Sonne', 'Leuchten', 'Schatten'].map((topic) => { const list = shown.filter((f) => topicOf(node.type, f.key) === topic); return list.length > 0 && (
     <Section key={topic} title={topic || def.label}>
       {list.map((f) => (
@@ -95,6 +97,7 @@ function NodeInspector({ node, locked, count }: { node: SceneNode; locked: boole
       {locked && <p className="note">Gesperrt. Zum Bearbeiten das Schloss in der Szene-Liste öffnen.</p>}
       {node.type === 'character' && fields}
       {node.type === 'blocks' && <BuildPanel node={node} locked={locked} />}
+      {node.type === 'character' && <ArmorPanel figure={node} locked={locked} />}
       {figure && (!bone || node.props.part === 'head') && <FacePanel figure={figure} locked={locked} />}
       {figure && <PosePanel figure={figure} bone={bone ? node : null} locked={locked}>
         {vec('position', 'Versatz', 0.02)}
