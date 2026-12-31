@@ -4,12 +4,14 @@ import { Section } from './Section';
 import type { Preset } from '../core/preset';
 
 /** Fertige und eigene Presets. Eigene liegen im Browser-Speicher und lassen sich als Datei sichern. */
-export function PresetList<T>({ storageKey, what, plural, builtin, locked = false, read, write = (v) => v, current, onApply, extra }: {
+export function PresetList<T>({ storageKey, what, plural, builtin, locked = false, read, write = (v) => v, current, onApply, extra, icon }: {
   storageKey: string; what: string; plural: string; builtin: Preset<T>[]; locked?: boolean;
   /** Prüft gespeicherte oder importierte Daten; Ungültiges wird weggelassen. */
   read: (data: unknown) => Preset<T>[];
   write?: (presets: Preset<T>[]) => unknown;
   current: () => T; onApply: (value: T) => void; extra?: React.ReactNode;
+  /** Kleines Bild vor dem Namen. */
+  icon?: (value: T) => React.ReactNode;
 }) {
   const [own, setOwn] = useState(() => { try { return read(JSON.parse(localStorage.getItem(storageKey) ?? '[]')); } catch { return []; } });
   const [name, setName] = useState<string | null>(null);
@@ -40,14 +42,14 @@ export function PresetList<T>({ storageKey, what, plural, builtin, locked = fals
 
   return (
     <Section title={`${what}-Presets`}>
-      <div className="chips">
-        {builtin.map((p) => <button key={p.name} disabled={locked} onClick={() => onApply(p.value)}>{p.name}</button>)}
+      <div className="chips" data-icons={!!icon || undefined}>
+        {builtin.map((p) => <button key={p.name} disabled={locked} onClick={() => onApply(p.value)}>{icon?.(p.value)}{p.name}</button>)}
       </div>
       {own.length > 0 && (
-        <div className="chips own">
+        <div className="chips own" data-icons={!!icon || undefined}>
           {own.map((p) => (
             <span key={p.name} className="chip">
-              <button disabled={locked} onClick={() => onApply(p.value)}>{p.name}</button>
+              <button disabled={locked} onClick={() => onApply(p.value)}>{icon?.(p.value)}{p.name}</button>
               <button aria-label={`${what} ${p.name} löschen`} onClick={() => { if (confirm(`${what} „${p.name}“ löschen?`)) store(own.filter((x) => x !== p)); }}>×</button>
             </span>
           ))}

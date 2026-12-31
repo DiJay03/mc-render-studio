@@ -4,7 +4,7 @@ Lokaler 3D-Editor und Renderer für Minecraft-Szenen. Version 2.0.
 
 ## Windows-Programm
 
-`MC-Render-Studio-Setup-2.1.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
+`MC-Render-Studio-Setup-2.2.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
 
 - **„Der Computer wurde durch Windows geschützt“:** Das Programm ist nicht signiert, deshalb kennt Windows es nicht. „Weitere Informationen“ > „Trotzdem ausführen“.
 - **Bisher im Browser gearbeitet?** Projektdateien lassen sich normal öffnen. Eigene Posen, Looks und Kameras im Browser über „Exportieren“ sichern und im Programm importieren.
@@ -109,8 +109,9 @@ Regler: ziehen, mit den Pfeiltasten in kleinen Schritten ändern, Doppelklick st
   Was die Figur in der Hand hält, folgt dem Unterarm, Kopf und Arme folgen dem Oberkörper.
 - **Am Boden bleiben:** Ist das bei der ganzen Figur eingeschaltet, behält ihr tiefster Punkt beim Wechsel der Pose seine Höhe. „Auf den Boden“ stellt sie nach eigenen Änderungen wieder auf Höhe 0.
   „Schwimmen“ und „Fliegen“ beginnen deshalb liegend: Figur mit G nach oben ziehen.
-- **Mimik:** Figur oder Kopf auswählen, dann unter „Mimik-Presets“ einen Ausdruck anklicken und mit den Reglern für Augen, Brauen, Mund und Wangen anpassen. Rechts und links sind die Seiten der Figur.
-  Augenfarbe, Augenweiß, Hautton der Lider, Mund und Brauen kommen aus dem Skin. Andere Farben gibt es unter „Gesichtsfarben“ > „Eigene Farben“.
+- **Mimik:** Figur oder Kopf auswählen und unter „Mimik-Presets“ einen Ausdruck anklicken. Die kleinen Bilder zeigen ihn mit dem Skin dieser Figur. Augen und Mund lassen sich darunter einstellen, rechts und links sind die Seiten der Figur.
+  Augenfarbe, Augenweiß, Hautton der Lider und Mund kommen aus dem Skin. Andere Farben gibt es unter „Gesichtsfarben“ > „Eigene Farben“.
+- **Eigene Mimik:** Unter „Eigene Mimik“ Farbe wählen und direkt ins Gesicht malen, jedes Feld ist ein halber Skin-Pixel. Die rechte Maustaste radiert. „Mimik speichern“ legt den Ausdruck als Preset ab, auch für andere Figuren und Projekte.
   Erkennt das Programm Augen oder Mund falsch, unter „Augen und Mund im Skin“ wählen, was es ist, und die Pixel im Gesicht anklicken.
 - **Eigene Posen** liegen im Speicher dieses Browsers und gelten für alle Projekte. Zum Sichern „Exportieren“ nutzen.
 

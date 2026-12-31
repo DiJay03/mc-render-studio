@@ -257,10 +257,18 @@ input[type="range"]:hover:not(:disabled)::-webkit-slider-thumb { background: #ff
 .source input { height: 26px; padding: 0 8px; background: var(--field); border: 0; border-radius: 4px; }
 .notes { max-height: 160px; overflow: auto; margin: 10px 0 0; padding: 8px 10px; background: var(--bg); border-radius: 4px; white-space: pre-wrap; font: inherit; }
 
-/* Gesichtspixel: Farbe aus dem Skin, der Rahmen zeigt die Bedeutung */
+/* Mimik */
+.chips[data-icons] button:first-child { display: inline-flex; align-items: center; gap: 6px; }
+.face-icon { width: 26px; height: 26px; border-radius: 3px; image-rendering: pixelated; flex: none; }
+.face-paint { position: relative; width: 256px; max-width: 100%; aspect-ratio: 1; margin: 6px auto; border-radius: 4px; overflow: hidden; touch-action: none; cursor: crosshair; }
+.face-paint[data-off] { cursor: not-allowed; opacity: 0.6; }
+.face-paint canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+.face-paint::after { content: ''; position: absolute; inset: 0; pointer-events: none; background-image: linear-gradient(to right, #0004 1px, transparent 1px), linear-gradient(to bottom, #0004 1px, transparent 1px); background-size: 6.25% 6.25%; }
+.ink { width: 12px; height: 12px; border-radius: 2px; border: 1px solid #0006; flex: none; }
+.inks button { display: inline-flex; align-items: center; gap: 6px; }
 .face-map { display: grid; grid-template-columns: repeat(8, 1fr); width: 200px; max-width: 100%; margin: 6px auto; border-radius: 4px; overflow: hidden; }
 .face-map button { aspect-ratio: 1; min-width: 0; min-height: 0; height: auto; padding: 0; border: 0; border-radius: 0; opacity: 1; }
 .face-map button:not(:disabled):hover { outline: 2px solid #fff; outline-offset: -2px; }
 .face-map [data-kind] { box-shadow: inset 0 0 0 3px var(--kind); }
-[data-kind="w"] { --kind: #4aa3ff; } [data-kind="p"] { --kind: #ffd23f; } [data-kind="m"] { --kind: #ff5c8a; } [data-kind="b"] { --kind: #59d18c; }
+[data-kind="w"] { --kind: #4aa3ff; } [data-kind="p"] { --kind: #ffd23f; } [data-kind="m"] { --kind: #ff5c8a; }
 .chips button[data-kind]:not([data-kind="."]) { border-left: 4px solid var(--kind); }

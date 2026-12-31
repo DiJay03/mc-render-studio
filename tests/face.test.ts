@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildFace, BUILTIN_EXPRESSIONS, detectFace, expressionOf, FACE_FIELDS, frontColors, mirrorExpression, readExpressions, skinFaceColors } from '../src/core/face';
+import { buildFace, BUILTIN_EXPRESSIONS, detectFace, expressionOf, FACE_FIELDS, facePreview, frontColors, mirrorExpression, paintCells, readExpressions, skinFaceColors } from '../src/core/face';
 import { insertCharacter } from '../src/core/character';
 import { emptyDoc } from '../src/core/doc';
 import { buildPart } from '../src/core/partGeometry';
@@ -40,31 +40,51 @@ describe('Mimik', () => {
     const dots = detectFace(frontColors(skinOf({ ...P, e: '#101010' }, 'hhhhhhhh/hhhhhhhh/ssssssss/ssssssss/ssessess/ssessess/ssssssss/ssssssss'), true));
     expect(dots.replace(/\./g, '')).toBe('pppp');
   });
-  it('neutral sieht aus wie der Skin', () => {
-    const skin = defaultSkin(), f = buildFace(skin, 'off', props())!;
-    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) expect(f.at(x + 0.5, y + 0.5).color).toEqual([...skin.data.subarray(((y + 8) * 64 + 8 + x) * 4, ((y + 8) * 64 + 8 + x) * 4 + 3)]);
+  // Aus den Standbildern des Videos gemessen, in halben Pixeln ab Spalte 1 und Zeile 4. o = Augenweiß, x = Pupille, m = Mund
+  const V = { h: '#3a3531', s: '#e8bf85', w: '#e9e6e2', e: '#38353a', m: '#b0754a' }, VIDEO = 'hhhhhhhh/hhhhhhhh/hhhhhhhh/hhhhhhhh/swessews/ssssssss/sssmmsss/ssssssss';
+  const EYES = { open: ['ooxx....xxoo', 'ooxx....xxoo'], half: ['............', 'ooxx....xxoo'], left: ['oooo....oooo', 'xxoo....xxoo'], down: ['oooo....oooo', 'ooxx....xxoo'] };
+  const NO = '............', M = '....mmmm....';
+  const FRAMES: Record<string, string[]> = {
+    Neutral: [...EYES.open, NO, NO, M, NO, NO, NO],
+    Schmunzeln: [...EYES.half, NO, NO, '........m...', M, NO, NO],
+    Skeptisch: ['........oooo', 'ooxx....ooxx', NO, M, NO, NO, NO, NO],
+    Erstaunt: [...EYES.left, NO, M, M, M, M, NO],
+    Abwartend: [...EYES.left, NO, NO, '...mmmmmm...', NO, NO, NO],
+    'Blick nach unten': [...EYES.down, NO, M, NO, NO, NO, NO],
+    Reden: [...EYES.open, NO, NO, M, M, M, NO],
+  };
+  it('die Ausdrücke entsprechen den Standbildern', () => {
+    const names: Record<string, string> = { [css(V.w)]: 'o', [css(V.e)]: 'x', [css(V.m)]: 'm', [css(V.s)]: '.' };
+    for (const { name, value } of BUILTIN_EXPRESSIONS) {
+      if (name === 'Pfeifen') continue;
+      const f = buildFace(skinOf(V, VIDEO), '3d', props(value))!;
+      expect(Array.from({ length: 8 }, (_, y) => Array.from({ length: 12 }, (_, x) => names[f.at(1.25 + x / 2, 4.25 + y / 2).color.map(Math.round).join()]).join('')), name).toEqual(FRAMES[name]);
+    }
+    const whistle = buildFace(skinOf(V, VIDEO), '3d', props(BUILTIN_EXPRESSIONS.find((p) => p.name === 'Pfeifen')!.value))!, spot = (x: number, y: number) => css(V.m) === whistle.at(x, y).color.map(Math.round).join();
+    expect([spot(3.3, 6.75), spot(3.7, 6.75), spot(3.2, 6.75), spot(3.8, 6.75), spot(3.5, 6.45), spot(3.5, 7.05)]).toEqual([true, true, false, false, false, false]);
   });
   it('geschlossene Augen haben den Hautton, offene Farben verschwinden', () => {
-    const open = colorsIn(skinOf(P, PLAIN), {}, [1, 3, 4, 5]), shut = colorsIn(skinOf(P, PLAIN), { lidR: 100 }, [1, 3, 4, 5]);
+    const open = colorsIn(skinOf(P, PLAIN), {}, [1, 3, 4, 5]), shut = colorsIn(skinOf(P, PLAIN), { shutR: 100 }, [1, 3, 4, 5]);
     expect(open.has(css(P.e))).toBe(true);
-    expect(shut.has(css(P.s))).toBe(true);
-    expect(shut.has(css(P.e)) || shut.has(css(P.w))).toBe(false);
-    expect(colorsIn(skinOf(P, PLAIN), { lidR: 100 }, [5, 7, 4, 5]).has(css(P.e))).toBe(true);
+    expect([...shut]).toEqual([css(P.s)]);
+    expect(colorsIn(skinOf(P, PLAIN), { shutR: 100 }, [5, 7, 4, 5]).has(css(P.e))).toBe(true);
   });
-  it('Blick verschiebt die Pupille nur im Auge', () => {
-    const skin = skinOf(P, PLAIN), look = (r: number[]) => colorsIn(skin, { gazeX: -100 }, r).has(css(P.e));
-    expect([look([1, 2, 4, 5]), look([2, 3, 4, 5]), look([5, 6, 4, 5]), look([0, 1, 4, 5])]).toEqual([true, false, true, false]);
+  it('malen geht vor, radieren holt das Gesicht zurück', () => {
+    const cell = 8 * 16 + 2, drawn = paintCells('.'.repeat(256), [cell], 'm'), f = buildFace(skinOf(P, PLAIN), '3d', props({ faceDraw: drawn }))!;
+    expect(f.at(1.25, 4.25).color.map(Math.round)).toEqual(rgb(P.m));
+    expect(f.at(1.75, 4.25).color.map(Math.round)).toEqual(rgb(P.w));
+    expect(paintCells(drawn, [cell], '.')).toBe('');
   });
-  it('Brauen haben die Haarfarbe und kommen vor Haare der zweiten Schicht', () => {
-    const plain = buildFace(skinOf(P, PLAIN), '3d', props({ browOn: true }))!, fringe = buildFace(skinOf(P, PLAIN, 'hhhhhhhh/hhhhhhhh/hhhhhhhh/hhhhhhhh'), '3d', props({ browOn: true }))!;
-    expect(plain.raised).toHaveLength(0);
-    expect(fringe.raised).toHaveLength(8);
-    expect(fringe.raised[0].color.map(Math.round)).toEqual(rgb(P.h).map((v) => Math.round(v * 0.72)));
+  it('Gemaltes liegt auch über Haaren der zweiten Schicht', () => {
+    const skin = skinOf(P, PLAIN, 'hhhhhhhh/hhhhhhhh/hhhhhhhh/hhhhhhhh'), at = { faceDraw: paintCells('.'.repeat(256), [2 * 16 + 5], 'p') };
+    expect(buildFace(skin, '3d', props())!.raised).toHaveLength(0);
+    expect(buildFace(skin, '3d', props(at))!.raised).toMatchObject([{ x0: 2.5, x1: 3, y0: 1, y1: 1.5 }]);
+    expect([...facePreview(skin, '3d', props(at), 16).subarray((2 * 16 + 5) * 4, (2 * 16 + 5) * 4 + 3)]).toEqual(rgb(P.e));
   });
   it('eigene Farben beginnen mit denen aus dem Skin', () => {
-    const c = frontColors(skinOf(P, PLAIN), true);
-    expect(skinFaceColors(c, detectFace(c))).toMatchObject({ faceIris: P.e, faceWhite: P.w, faceSkin: P.s, faceMouth: P.m });
-    expect(colorsIn(skinOf(P, PLAIN), { faceOwn: true, faceIris: '#00ff00' }, [1, 3, 4, 5]).has('0,255,0')).toBe(true);
+    const skin = skinOf(P, PLAIN);
+    expect(skinFaceColors(skin, true, detectFace(frontColors(skin, true)))).toMatchObject({ faceIris: P.e, faceWhite: P.w, faceSkin: P.s, faceMouth: P.m, faceHair: P.h });
+    expect(colorsIn(skin, { faceOwn: true, faceIris: '#00ff00' }, [1, 3, 4, 5]).has('0,255,0')).toBe(true);
   });
   it('von Hand markierte Pixel gehen vor', () => {
     const faceMap = '.'.repeat(24) + '..p..p..' + '.'.repeat(32), f = buildFace(skinOf(P, PLAIN), '3d', props({ faceMap }))!;
@@ -73,7 +93,7 @@ describe('Mimik', () => {
   });
   it('jeder Ausdruck füllt genau die Vorderseite, ohne Lücke und Überlappung', () => {
     const skin = defaultSkin();
-    for (const { name, value } of BUILTIN_EXPRESSIONS) for (const extra of [{}, { eyeSize: 200, browR: 100, browL: 100, mouthY: -100, mouthW: 200 }]) {
+    for (const { name, value } of BUILTIN_EXPRESSIONS) for (const extra of [{}, { mouthUp: -1.5, mouthWide: 6, mouthTall: 3, mouthSide: 2, cornerR: 'down', cornerL: 'down' }]) {
       const pos = buildPart('head', false, 'off', skin, null, buildFace(skin, 'off', props({ ...value, ...extra }))).getAttribute('position').array;
       let area = 0;
       for (let i = 0; i < pos.length; i += 9) if ([2, 5, 8].every((n) => Math.abs(pos[i + n] - 0.25) < 1e-6)) area += Math.abs((pos[i + 3] - pos[i]) * (pos[i + 7] - pos[i + 1]) - (pos[i + 6] - pos[i]) * (pos[i + 4] - pos[i + 1])) / 2;
@@ -82,10 +102,11 @@ describe('Mimik', () => {
     }
   });
   it('spiegeln und wieder zurück, fremde Dateien werden geprüft', () => {
-    const wink = BUILTIN_EXPRESSIONS.find((p) => p.name === 'Zwinkern')!.value;
-    expect(mirrorExpression(wink)).toMatchObject({ lidR: 100, lidL: 0, mouthTilt: -45 });
-    expect(mirrorExpression(mirrorExpression(wink))).toEqual(wink);
-    expect(readExpressions([{ name: 'A', value: { lidR: 999, browOn: 'ja' } }, { name: 'B', value: {} }, null, { name: 'C' }])).toEqual([{ name: 'A', value: { ...expressionOf(base), lidR: 100 } }]);
+    const smirk = { ...BUILTIN_EXPRESSIONS.find((p) => p.name === 'Schmunzeln')!.value, shutR: 100, lookX: 50, faceDraw: paintCells('.'.repeat(256), [0], 'm') };
+    expect(mirrorExpression(smirk)).toMatchObject({ shutL: 100, shutR: 50, lookX: -50, cornerR: 'up', cornerL: 'none', faceDraw: paintCells('.'.repeat(256), [15], 'm') });
+    expect(mirrorExpression(mirrorExpression(smirk))).toEqual(smirk);
+    expect(readExpressions([{ name: 'A', value: { shutR: 999, mouthOn: 'ja', cornerL: 'quer', faceDraw: 'xx' } }, { name: 'B', value: {} }, null, { name: 'C' }])).toEqual([{ name: 'A', value: { ...expressionOf(base), shutR: 100 } }]);
+    expect(readExpressions(JSON.parse(JSON.stringify([{ name: 'S', value: smirk }])))[0].value).toEqual(smirk);
   });
   it('neue Figuren starten ohne Mimik', () => {
     const { doc, id } = insertCharacter(emptyDoc());

@@ -1,42 +1,45 @@
 import type { Field, PropValue } from './nodes';
 import type { Preset } from './preset';
-import { mix, rgb } from './pixels';
+import { rgb } from './pixels';
 import type { OverlayMode, SkinPixels } from './skin';
 
-/** Bewegliches Gesicht auf der Vorderseite des Kopfes. Alles bleibt flach und eckig, ist aber feiner als ein Skin-Pixel.
+/** Bewegliches Gesicht auf der Vorderseite des Kopfes: einfarbige Rechtecke im Raster halber Skin-Pixel.
  *  Maße in Skin-Pixeln: x von links nach rechts, y von oben nach unten, je 0–8, so wie man die Figur von vorn sieht.
  *  Ihr rechtes Auge ist also links im Bild. */
 type Props = Record<string, PropValue>;
 type RGB = number[];
 
-const on = (p: Props) => !!p.faceOn, brows = (p: Props) => on(p) && !!p.browOn, own = (p: Props) => on(p) && !!p.faceOwn;
-const slide = (key: string, label: string, def: number, min: number, max: number, showIf: Field['showIf'] = on): Field => ({ key, label, kind: 'number', default: def, min, max, step: 1, unit: '%', showIf });
+const on = (p: Props) => !!p.faceOn, own = (p: Props) => on(p) && !!p.faceOwn, mouth = (p: Props) => on(p) && !!p.mouthOn;
+const number = (key: string, label: string, def: number, min: number, max: number, step: number, unit: string, showIf: Field['showIf'] = on): Field => ({ key, label, kind: 'number', default: def, min, max, step, unit, showIf });
 const color = (key: string, label: string, def: string): Field => ({ key, label, kind: 'color', default: def, showIf: own });
+const corner = (key: string, label: string): Field => ({ key, label, kind: 'choice', default: 'none', options: [{ value: 'none', label: 'Gerade' }, { value: 'up', label: 'Nach oben' }, { value: 'down', label: 'Nach unten' }], showIf: mouth });
 
 export const EYE_FIELDS: Field[] = [
-  slide('gazeX', 'Blick seitlich', 0, -100, 100), slide('gazeY', 'Blick hoch/runter', 0, -100, 100),
-  slide('lidR', 'Lid rechts zu', 0, 0, 100), slide('lidL', 'Lid links zu', 0, 0, 100), slide('lidLow', 'Unterlider', 0, 0, 100),
-  slide('lidCurve', 'Bogen bei zu', 0, -100, 100, (p) => on(p) && Math.max(p.lidR as number, p.lidL as number) >= 90),
-  slide('eyeSize', 'Augenhöhe', 100, 50, 200), slide('pupil', 'Pupillengröße', 100, 20, 150),
-];
-export const BROW_FIELDS: Field[] = [
-  { key: 'browOn', label: 'Brauen zeichnen', kind: 'bool', default: false, showIf: on },
-  slide('browR', 'Höhe rechts', 0, -100, 100, brows), slide('browL', 'Höhe links', 0, -100, 100, brows),
-  slide('browTiltR', 'Neigung rechts', 0, -100, 100, brows), slide('browTiltL', 'Neigung links', 0, -100, 100, brows),
-  slide('browThick', 'Dicke', 100, 20, 200, brows),
+  number('lookX', 'Blick seitlich', 0, -100, 100, 50, '%'), number('lookY', 'Blick hoch/runter', 0, -50, 50, 50, '%'),
+  number('shutR', 'Lid rechts zu', 0, 0, 100, 50, '%'), number('shutL', 'Lid links zu', 0, 0, 100, 50, '%'),
 ];
 export const MOUTH_FIELDS: Field[] = [
-  slide('mouthCurve', 'Lächeln', 0, -100, 100), slide('mouthOpen', 'Offen', 0, 0, 100), slide('mouthW', 'Breite', 100, 30, 200),
-  slide('mouthTilt', 'Schief', 0, -100, 100), slide('mouthY', 'Höhe', 0, -100, 100),
-  { key: 'mouthTeeth', label: 'Zähne', kind: 'bool', default: true, showIf: (p) => on(p) && (p.mouthOpen as number) > 0 },
-  { key: 'mouthTongue', label: 'Zunge', kind: 'bool', default: false, showIf: (p) => on(p) && (p.mouthOpen as number) > 0 },
-  slide('blush', 'Rote Wangen', 0, 0, 100),
+  { key: 'mouthOn', label: 'Mund zeichnen', kind: 'bool', default: true, showIf: on },
+  number('mouthWide', 'Breite', 2, 0.5, 6, 0.5, 'px', mouth), number('mouthTall', 'Höhe', 0.5, 0.5, 3, 0.5, 'px', mouth),
+  number('mouthSide', 'Seitlich', 0, -2, 2, 0.25, 'px', mouth), number('mouthUp', 'Hoch/runter', 0, -1.5, 1.5, 0.5, 'px', mouth),
+  corner('cornerR', 'Winkel rechts'), corner('cornerL', 'Winkel links'),
 ];
 export const COLOR_FIELDS: Field[] = [
   { key: 'faceOwn', label: 'Eigene Farben', kind: 'bool', default: false, showIf: on },
-  color('faceSkin', 'Lider und Haut', '#d99a6c'), color('faceWhite', 'Augenweiß', '#ffffff'), color('faceIris', 'Augenfarbe', '#2c6fb5'), color('faceBrow', 'Brauen', '#4a2b1a'), color('faceMouth', 'Mund', '#b06a4a'),
+  color('faceSkin', 'Lider und Haut', '#d99a6c'), color('faceWhite', 'Augenweiß', '#ffffff'), color('faceIris', 'Augenfarbe', '#2c6fb5'), color('faceMouth', 'Mund', '#b06a4a'), color('faceHair', 'Haare', '#4a2b1a'),
 ];
-const EXPRESSION = [...EYE_FIELDS, ...BROW_FIELDS, ...MOUTH_FIELDS];
+/** 16 × 16 Zeichen, eins je halbem Pixel: `s` Haut, `w` Augenweiß, `p` Pupille, `m` Mund, `h` Haare, `.` nicht bemalt. Leer = nichts gemalt. */
+const DRAW: Field = { key: 'faceDraw', label: 'Gemaltes', kind: 'text', default: '', max: 256, showIf: () => false };
+const isDrawing = (v: unknown): v is string => typeof v === 'string' && /^[.swpmh]{256}$/.test(v);
+export const drawingOf = (p: Props) => (isDrawing(p.faceDraw) ? p.faceDraw : '.'.repeat(256));
+/** Malt halbe Pixel. Ist nichts mehr bemalt, bleibt das Feld leer. */
+export const paintCells = (drawing: string, cells: number[], ch: string) => {
+  const out = [...drawing];
+  for (const i of cells) if (i >= 0 && i < 256) out[i] = ch;
+  return out.every((c) => c === '.') ? '' : out.join('');
+};
+
+const EXPRESSION = [...EYE_FIELDS, ...MOUTH_FIELDS, DRAW];
 export const FACE_FIELDS: Field[] = [
   { key: 'faceOn', label: 'Mimik', kind: 'bool', default: false },
   /** 64 Zeichen, siehe `detectFace`. Leer = selbst erkennen. */
@@ -45,43 +48,39 @@ export const FACE_FIELDS: Field[] = [
 ];
 export const FACE_KEYS = new Set(FACE_FIELDS.map((f) => f.key));
 
-export type Expression = Record<string, number | boolean>;
+export type Expression = Record<string, PropValue>;
 const NEUTRAL = Object.fromEntries(EXPRESSION.map((f) => [f.key, f.default])) as Expression;
-export const expressionOf = (p: Props): Expression => Object.fromEntries(EXPRESSION.map((f) => [f.key, p[f.key] ?? f.default])) as Expression;
-const face = (name: string, over: Expression): Preset<Expression> => ({ name, value: { ...NEUTRAL, browOn: true, ...over } });
+export const expressionOf = (p: Props): Expression => Object.fromEntries(EXPRESSION.map((f) => [f.key, p[f.key] ?? f.default]));
+const face = (name: string, over: Expression = {}): Preset<Expression> => ({ name, value: { ...NEUTRAL, ...over } });
 export const BUILTIN_EXPRESSIONS: Preset<Expression>[] = [
-  { name: 'Neutral', value: NEUTRAL },
-  face('Fröhlich', { browR: 25, browL: 25, mouthCurve: 75, mouthW: 125, lidLow: 20 }),
-  face('Lachen', { browR: 45, browL: 45, lidR: 100, lidL: 100, lidCurve: 100, mouthCurve: 80, mouthOpen: 65, mouthW: 150, mouthTongue: true, blush: 35 }),
-  face('Grinsen', { browR: 20, browL: 20, browTiltR: 25, browTiltL: 25, lidLow: 25, mouthCurve: 70, mouthOpen: 30, mouthW: 170 }),
-  face('Traurig', { browR: 25, browL: 25, browTiltR: -80, browTiltL: -80, lidR: 25, lidL: 25, gazeY: -60, mouthCurve: -75 }),
-  face('Wütend', { browR: -45, browL: -45, browTiltR: 90, browTiltL: 90, browThick: 125, lidLow: 15, mouthCurve: -60, mouthW: 125 }),
-  face('Schreien', { browR: -35, browL: -35, browTiltR: 90, browTiltL: 90, browThick: 125, mouthCurve: -30, mouthOpen: 85, mouthW: 150, mouthTongue: true }),
-  face('Überrascht', { browR: 80, browL: 80, eyeSize: 150, pupil: 80, mouthOpen: 55, mouthW: 75, mouthTeeth: false }),
-  face('Ängstlich', { browR: 55, browL: 55, browTiltR: -65, browTiltL: -65, eyeSize: 135, pupil: 55, mouthCurve: -35, mouthOpen: 25, mouthW: 130 }),
-  face('Müde', { browR: -5, browL: -5, browTiltR: -20, browTiltL: -20, lidR: 55, lidL: 55, gazeY: -40, mouthCurve: -15 }),
-  face('Augen zu', { lidR: 100, lidL: 100, lidCurve: -40 }),
-  face('Zwinkern', { browR: 45, browL: -10, lidL: 100, lidCurve: 60, mouthCurve: 65, mouthTilt: 45, mouthW: 120 }),
-  face('Skeptisch', { browR: 65, browL: -30, browTiltR: -15, browTiltL: 45, lidL: 35, gazeX: 80, mouthTilt: 55, mouthCurve: -10 }),
-  face('Genervt', { browR: -20, browL: -20, lidR: 45, lidL: 45, gazeX: -90, gazeY: 30, mouthCurve: -25, mouthTilt: -30 }),
-  face('Verlegen', { browR: 30, browL: 30, browTiltR: -45, browTiltL: -45, gazeX: 80, gazeY: -60, mouthCurve: 30, mouthW: 75, blush: 85 }),
+  face('Neutral'),
+  face('Schmunzeln', { shutR: 50, shutL: 50, mouthUp: -0.5, cornerL: 'up' }),
+  face('Pfeifen', { shutR: 50, shutL: 50, mouthWide: 0.5, mouthSide: -0.5, mouthUp: -0.5 }),
+  face('Skeptisch', { shutR: 50, lookX: 100, lookY: -50, mouthUp: 0.5 }),
+  face('Erstaunt', { lookX: -100, lookY: -50, mouthTall: 2, mouthUp: 0.5 }),
+  face('Abwartend', { lookX: -100, lookY: -50, mouthWide: 3 }),
+  face('Blick nach unten', { lookY: -50, mouthUp: 0.5 }),
+  face('Reden', { mouthTall: 1.5 }),
 ];
 /** Prüft fremde Daten (Speicher, importierte Datei). Fehlendes wird neutral. */
 export function readExpressions(data: unknown): Preset<Expression>[] {
   if (!Array.isArray(data)) return [];
   return data.flatMap((e) => {
     if (typeof e?.name !== 'string' || !e.name.trim() || typeof e.value !== 'object' || !e.value || !EXPRESSION.some((f) => f.key in e.value)) return [];
-    const value = Object.fromEntries(EXPRESSION.map((f) => {
+    const value = Object.fromEntries(EXPRESSION.map((f): [string, PropValue] => {
       const v = e.value[f.key];
       if (f.kind === 'number') return [f.key, Number.isFinite(v) ? Math.min(f.max, Math.max(f.min, v)) : f.default];
+      if (f.kind === 'choice') return [f.key, f.options.some((o) => o.value === v) ? v : f.default];
+      if (f.kind === 'text') return [f.key, isDrawing(v) ? v : ''];
       return [f.key, typeof v === 'boolean' ? v : f.default];
-    })) as Expression;
+    }));
     return [{ name: e.name.trim(), value }];
   });
 }
 export function mirrorExpression(p: Props): Expression {
   const e = expressionOf(p);
-  return { ...e, gazeX: -e.gazeX || 0, mouthTilt: -e.mouthTilt || 0, lidR: e.lidL, lidL: e.lidR, browR: e.browL, browL: e.browR, browTiltR: e.browTiltL, browTiltL: e.browTiltR };
+  const flip = (v: PropValue) => -(v as number) || 0;
+  return { ...e, lookX: flip(e.lookX), mouthSide: flip(e.mouthSide), shutR: e.shutL, shutL: e.shutR, cornerR: e.cornerL, cornerL: e.cornerR, faceDraw: isDrawing(e.faceDraw) ? e.faceDraw.replace(/.{16}/g, (row) => [...row].reverse().join('')) : '' };
 }
 
 const dist = (a: RGB, b: RGB) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -116,7 +115,7 @@ function skinTone(c: RGB[]): RGB {
 }
 const hairTone = (c: RGB[]) => average(c.slice(0, 8));
 
-/** Sucht Augen, Mund und Brauen. Ein Zeichen je Pixel: `w` Augenweiß, `p` Pupille, `m` Mund, `b` Braue, `.` nichts davon. */
+/** Sucht Augen und Mund. Ein Zeichen je Pixel: `w` Augenweiß, `p` Pupille, `m` Mund, `.` nichts davon. */
 export function detectFace(c: RGB[]): string {
   const map = Array<string>(64).fill('.'), skin = skinTone(c), hair = hairTone(c), at = (x: number, y: number) => c[y * 8 + x];
   const odd = (a: RGB) => Math.min(1, Math.max(0, (dist(a, skin) - 18) / 90));
@@ -139,7 +138,8 @@ export function detectFace(c: RGB[]): string {
     const { x, y, w } = best, cols = Array.from({ length: w }, (_, i) => [x + i, 7 - x - i]).flat();
     // Zwei Pixel hohe Augen: Die Nachbarzeile muss auf beiden Seiten zu denselben Augen gehören.
     const rows = [y];
-    for (const n of [y + 1, y - 1]) if (rows.length < 2 && n > 1 && n < 7) {
+    // Eine durchgehende Haarzeile gehört nicht dazu, auch wenn die Pupillen so dunkel sind wie die Haare.
+    for (const n of [y + 1, y - 1]) if (rows.length < 2 && n > 1 && n < 7 && Math.min(dist(at(3, n), hair), dist(at(4, n), hair)) >= 28) {
       const same = cols.filter((i) => dist(at(i, n), at(i, y)) < 40 || (isWhite(at(i, n)) && isWhite(at(i, y)))).length;
       if (same >= cols.length * 0.5 && cols.every((i) => odd(at(i, n)) > 0.08)) rows.push(n);
     }
@@ -149,9 +149,6 @@ export function detectFace(c: RGB[]): string {
     for (const i of cells) if (!strand(i)) map[i] = isWhite(c[i]) ? 'w' : 'p';
     if (cells.every((i) => map[i] === 'w')) for (const i of cells) if (luma(c[i]) < Math.max(...cells.map((j) => luma(c[j]))) - 20) map[i] = 'p';
     bottom = Math.max(...rows);
-    const over = Math.min(...rows) - 1;
-    // Eine Braue hat Haut über sich, eine Haarsträhne nicht.
-    if (over > 0) { const brow = cols.filter((i) => odd(at(i, over)) > 0.2 && odd(at(i, over - 1)) < 0.12); if (brow.length >= w) for (const i of brow) map[over * 8 + i] = 'b'; }
   }
   let mouth: { cells: number[]; score: number } | null = null;
   for (let y = bottom + 1; y < 8; y++) for (const xs of [[3, 4], [2, 3, 4, 5]]) {
@@ -166,9 +163,9 @@ export function detectFace(c: RGB[]): string {
   return map.join('');
 }
 export const isFaceMap = (s: unknown): s is string => typeof s === 'string' && /^[.wpmb]{64}$/.test(s);
-export const faceMapOf = (p: Props, colors: RGB[]) => (isFaceMap(p.faceMap) ? p.faceMap : detectFace(colors));
+export const faceMapOf = (p: Props, colors: RGB[]) => (isFaceMap(p.faceMap) ? p.faceMap.replace(/b/g, '.') : detectFace(colors));
 
-/** Alles, was die Farben betrifft: Haut unter Augen und Mund, dazu Iris, Augenweiß, Brauen und Mund. */
+/** Haut unter Augen und Mund, dazu alle Farben, mit denen gezeichnet wird. */
 function palette(c: RGB[], map: string, below = c) {
   const tone = skinTone(below);
   const fill = below.map((v, i) => (map[i] === '.' ? v : null));
@@ -183,151 +180,116 @@ function palette(c: RGB[], map: string, below = c) {
     next.forEach((v, i) => { fill[i] = v; });
   }
   const of = (ch: string) => { const l = c.filter((_, i) => map[i] === ch); return l.length ? average(l) : null; };
-  const hair = hairTone(c);
-  // Etwas dunkler als die Haare, sonst verschwinden Brauen vor einem Pony. Ohne Haare dunkle Haut.
-  const brow = of('b') ?? (dist(hair, tone) > 45 ? hair.map((v) => v * 0.72) : tone.map((v) => v * 0.45));
-  return { fill: fill.map((v) => v ?? tone), tone, white: of('w') ?? [255, 255, 255], iris: of('p') ?? [40, 40, 45], brow, mouth: of('m') ?? [tone[0] * 0.68, tone[1] * 0.5, tone[2] * 0.46] };
+  return { fill: fill.map((v) => v ?? tone), tone, white: of('w') ?? [240, 238, 236], iris: of('p') ?? [40, 40, 45], hair: hairTone(c), mouth: of('m') ?? [tone[0] * 0.76, tone[1] * 0.61, tone[2] * 0.55] };
 }
-/** Die im Skin gefundenen Farben als Startwerte für „Eigene Farben“. */
-export function skinFaceColors(colors: RGB[], map: string): Record<string, string> {
-  const p = palette(colors, map);
-  return { faceSkin: hex(p.tone), faceWhite: hex(p.white), faceIris: hex(p.iris), faceBrow: hex(p.brow), faceMouth: hex(p.mouth) };
+/** Die im Skin gefundenen Farben, auch als Startwerte für „Eigene Farben“. */
+export function skinFaceColors(skin: SkinPixels, overlay: boolean, map: string): Record<string, string> {
+  const p = palette(frontColors(skin, overlay), map, frontColors(skin, false));
+  return { faceSkin: hex(p.tone), faceWhite: hex(p.white), faceIris: hex(p.iris), faceMouth: hex(p.mouth), faceHair: hex(p.hair) };
 }
 
 interface Spot { color: RGB; /** Stelle im Skin, von der die Farbe stammt; dort liest auch der Leucht-Skin. */ from?: [number, number] }
-interface Shape { x: number[]; y: number[]; paint: (x: number, y: number) => Spot | null }
-export interface Rect { x0: number; x1: number; y0: number; y1: number }
+interface Rect { x0: number; x1: number; y0: number; y1: number }
+interface Shape extends Rect { paint: (x: number, y: number) => Spot | null; /** Bleibt auch über Haaren und Bart der zweiten Schicht sichtbar. */ front?: boolean }
 export interface FaceArt {
   /** Rasterlinien; zwischen je zweien liegt eine einfarbige Zelle. */
   xs: number[]; ys: number[];
   at: (x: number, y: number) => Spot;
   /** Pixel der zweiten Schicht, die durch das bewegliche Gesicht ersetzt sind. */
   hidden: boolean[];
-  /** Brauen, die sonst unter Haaren der zweiten Schicht lägen. */
+  /** Gemaltes und Mund, wo sie sonst unter der zweiten Schicht lägen. */
   raised: (Rect & { color: RGB })[];
 }
 
+const half = (v: number) => Math.round(v * 2) / 2;
 export function buildFace(skin: SkinPixels, overlay: OverlayMode, props: Props): FaceArt | null {
   if (!props.faceOn) return null;
-  const e = { ...NEUTRAL, ...expressionOf(props) } as Record<string, number>, k = skin.size / 64;
-  const src = reader(skin, overlay !== 'off'), colors = frontColors(skin, overlay !== 'off'), map = faceMapOf(props, colors), pal = palette(colors, map, frontColors(skin, false));
-  const ownColors = !!props.faceOwn, custom = (key: string) => (ownColors ? rgb(props[key] as string) : null);
-  const lid = (x: number, y: number) => (custom('faceSkin') ?? pal.fill[Math.min(7, Math.floor(y)) * 8 + Math.min(7, Math.floor(x))]);
-  const tone = custom('faceSkin') ?? pal.tone, browColor = custom('faceBrow') ?? pal.brow, mouthColor = custom('faceMouth') ?? pal.mouth;
-  const cellAt = (x: number, y: number) => map[Math.floor(y) * 8 + Math.floor(x)];
-  const newMouth = ['mouthCurve', 'mouthOpen', 'mouthTilt', 'mouthY'].some((n) => e[n]) || e.mouthW !== 100 || ownColors;
-  const gone = (ch: string) => ch === 'w' || ch === 'p' || (ch === 'm' && newMouth) || (ch === 'b' && !!e.browOn);
-  const grid = Array.from({ length: 8 * k + 1 }, (_, i) => i / k);
+  const e = expressionOf(props), n = (key: string) => e[key] as number, k = skin.size / 64, layered = overlay !== 'off';
+  const src = reader(skin, layered), colors = frontColors(skin, layered), map = faceMapOf(props, colors), pal = palette(colors, map, frontColors(skin, false));
+  const custom = (key: string) => (props.faceOwn ? rgb(props[key] as string) : null), iris = custom('faceIris'), white = custom('faceWhite');
+  const cell = (x: number, y: number) => Math.min(7, Math.floor(y)) * 8 + Math.min(7, Math.floor(x));
+  const skinAt = (x: number, y: number): Spot => ({ color: custom('faceSkin') ?? pal.fill[cell(x, y)] });
+  const gone = (i: number) => map[i] === 'w' || map[i] === 'p' || (map[i] === 'm' && !!e.mouthOn);
 
-  const shapes: Shape[] = [{ x: grid, y: grid, paint: (x, y) => (gone(cellAt(x, y)) ? { color: lid(x, y) } : { color: src.base(x, y), from: [x, y] }) }];
-  const rect = (x0: number, x1: number, y0: number, y1: number, paint: Shape['paint'] | RGB) => {
+  const shapes: Shape[] = [{ x0: 0, x1: 8, y0: 0, y1: 8, paint: (x, y) => (gone(cell(x, y)) ? skinAt(x, y) : { color: src.base(x, y), from: [x, y] }) }];
+  const add = (x0: number, x1: number, y0: number, y1: number, paint: Shape['paint'], front = false) => {
     const [a, b, c, d] = [x0, x1, y0, y1].map((v) => Math.min(8, Math.max(0, v)));
-    if (b - a > 1e-3 && d - c > 1e-3) shapes.push({ x: [a, b], y: [c, d], paint: Array.isArray(paint) ? () => ({ color: paint }) : paint });
+    if (b - a > 1e-3 && d - c > 1e-3) shapes.push({ x0: a, x1: b, y0: c, y1: d, paint, front });
   };
 
-  const eyes = [0, 1].map((side) => {
+  let eyeEnd = 0;
+  for (const side of [0, 1]) {
     const cells = [...map].map((ch, i) => ({ ch, x: i % 8, y: i >> 3 })).filter((c) => (c.ch === 'w' || c.ch === 'p') && (side ? c.x > 3 : c.x < 4));
-    if (!cells.length) return null;
-    const box = (l: typeof cells): Rect => ({ x0: Math.min(...l.map((c) => c.x)), x1: Math.max(...l.map((c) => c.x)) + 1, y0: Math.min(...l.map((c) => c.y)), y1: Math.max(...l.map((c) => c.y)) + 1 });
-    return { box: box(cells), whites: cells.filter((c) => c.ch === 'w'), pupils: cells.filter((c) => c.ch === 'p'), pupil: cells.some((c) => c.ch === 'p') ? box(cells.filter((c) => c.ch === 'p')) : null };
-  });
-
-  if (e.blush > 0) eyes.forEach((eye, side) => {
-    const x = eye ? (side ? eye.box.x1 - 0.9 : eye.box.x0 - 0.5) : side ? 5.6 : 1, y = (eye?.box.y1 ?? 5) + 0.35 + Math.max(0, e.eyeSize - 100) / 250;
-    const under = shapes[0].paint;
-    rect(x, x + 1.4, y, y + 0.7, (px, py) => { const s = under(px, py)!; return { ...s, color: mix(s.color, [232, 88, 92], (e.blush / 100) * 0.6) }; });
-  });
-
-  const tops: number[] = [];
-  eyes.forEach((eye, side) => {
-    if (!eye) return;
-    const { box, whites, pupils, pupil } = eye, h = (box.y1 - box.y0) * (e.eyeSize / 100), mid = (box.y0 + box.y1) / 2, top = mid - h / 2, end = mid + h / 2;
-    tops[side] = top;
-    const unscale = (y: number) => box.y0 + ((y - top) / h) * (box.y1 - box.y0);
-    if (whites.length) {
-      const lines = grid.filter((v) => v >= box.y0 && v <= box.y1).map((v) => top + ((v - box.y0) / (box.y1 - box.y0)) * h);
-      shapes.push({ x: grid.filter((v) => v >= box.x0 && v <= box.x1), y: lines.filter((v) => v >= 0 && v <= 8), paint: (x, y) => {
-        if (x < box.x0 || x > box.x1 || y < top || y > end) return null;
-        const cx = Math.floor(x), cy = Math.min(box.y1 - 1, Math.floor(unscale(y)));
-        if (map[cy * 8 + cx] === 'w') return { color: custom('faceWhite') ?? src.at(x, unscale(y)), from: [x, unscale(y)] };
-        // Hinter der Pupille geht das Weiß des nächsten Pixels weiter.
-        const near = whites.reduce((a, b) => (Math.abs(b.x - cx) + Math.abs(b.y - cy) * 1.5 < Math.abs(a.x - cx) + Math.abs(a.y - cy) * 1.5 ? b : a));
-        return map[cy * 8 + cx] === '.' ? null : { color: custom('faceWhite') ?? src.at(near.x + 0.5, near.y + 0.5), from: [near.x + 0.5, near.y + 0.5] };
-      } });
+    if (!cells.length) continue;
+    const bounds = (l: typeof cells): Rect => ({ x0: Math.min(...l.map((c) => c.x)), x1: Math.max(...l.map((c) => c.x)) + 1, y0: Math.min(...l.map((c) => c.y)), y1: Math.max(...l.map((c) => c.y)) + 1 });
+    const box = bounds(cells), whites = cells.filter((c) => c.ch === 'w'), pupils = cells.filter((c) => c.ch === 'p');
+    eyeEnd = Math.max(eyeEnd, box.y1);
+    if (whites.length) add(box.x0, box.x1, box.y0, box.y1, (x, y) => {
+      const kind = map[cell(x, y)];
+      if (kind === '.' || kind === 'm') return null;
+      // Hinter der Pupille geht das Weiß des nächsten Pixels weiter.
+      const near = kind === 'w' ? null : whites.reduce((a, b) => (Math.abs(b.x + 0.5 - x) + Math.abs(b.y + 0.5 - y) * 1.5 < Math.abs(a.x + 0.5 - x) + Math.abs(a.y + 0.5 - y) * 1.5 ? b : a));
+      const from: [number, number] = near ? [near.x + 0.5, near.y + 0.5] : [x, y];
+      return { color: white ?? src.at(...from), from };
+    });
+    if (pupils.length) {
+      const p = bounds(pupils), clip = whites.length > 0, sx = n('lookX') / 100, sy = -n('lookY') / 100, h = p.y1 - p.y0;
+      // Seitlich bis an den Rand des Auges. Nach unten und oben verschwindet die halbe Pupille hinter dem Rand.
+      const dx = clip ? half(sx * (sx > 0 ? box.x1 - p.x1 : p.x0 - box.x0)) : half(sx * 0.5);
+      const dy = clip ? half(sy * h + Math.sign(sy) * (sy > 0 ? box.y1 - p.y1 : p.y0 - box.y0)) : half(sy);
+      const lim = clip ? box : { x0: 0, x1: 8, y0: 0, y1: 8 };
+      for (const c of pupils) add(Math.max(lim.x0, c.x + dx), Math.min(lim.x1, c.x + 1 + dx), Math.max(lim.y0, c.y + dy), Math.min(lim.y1, c.y + 1 + dy), (x, y) => ({ color: iris ?? src.at(x - dx, y - dy), from: [x - dx, y - dy] }));
     }
-    if (pupil) {
-      const s = e.pupil / 100, [pw, ph] = [pupil.x1 - pupil.x0, pupil.y1 - pupil.y0], gx = e.gazeX / 100, gy = -e.gazeY / 100, clip = whites.length > 0;
-      // Innerhalb des Auges bis zum Rand; nach oben und unten verschwindet die Pupille zur Hälfte.
-      const dx = clip ? gx * (gx > 0 ? box.x1 - pupil.x1 : pupil.x0 - box.x0) : gx * 0.5;
-      const dy = clip ? gy * ((gy > 0 ? end - pupil.y1 : pupil.y0 - top) + ph / 2) : gy * 0.5;
-      const w = pw * s, tall = ph * s * (clip ? Math.max(1, Math.min(e.eyeSize / 100, 1.2)) : e.eyeSize / 100), x0 = (pupil.x0 + pupil.x1) / 2 + dx - w / 2, y0 = (pupil.y0 + pupil.y1) / 2 + dy - tall / 2;
-      const inside = (x: number, y: number) => !clip || (x > box.x0 && x < box.x1 && y > top && y < end);
-      const steps = (from: number, size: number, n: number, lo: number, hi: number) => [...Array.from({ length: n * k + 1 }, (_, i) => from + (i / (n * k)) * size), ...(clip ? [lo, hi] : [])].filter((v) => v >= 0 && v <= 8);
-      shapes.push({ x: steps(x0, w, pw, box.x0, box.x1), y: steps(y0, tall, ph, top, end), paint: (x, y) => {
-        if (x < x0 || x > x0 + w || y < y0 || y > y0 + tall || !inside(x, y)) return null;
-        const ox = Math.min(pupil.x1 - 1e-3, pupil.x0 + ((x - x0) / w) * pw), oy = Math.min(pupil.y1 - 1e-3, pupil.y0 + ((y - y0) / tall) * ph);
-        if (!pupils.some((c) => c.x === Math.floor(ox) && c.y === Math.floor(oy))) return null;
-        return { color: custom('faceIris') ?? src.at(ox, oy), from: [ox, oy] };
-      } });
-    }
-    const low = end - (e.lidLow / 100) * h * 0.6, shut = (side ? e.lidL : e.lidR) / 100, edge = Math.min(low, top + shut * h), dark = tone.map((v) => v * 0.5), pad = pupil && !whites.length ? 0.5 : 0;
-    const skinned: Shape['paint'] = (x, y) => ({ color: lid(x, y) });
-    if (e.lidLow > 0) rect(box.x0, box.x1, low, end, skinned);
-    if (shut > 0.02) {
-      rect(box.x0 - pad, box.x1 + pad, top - pad, edge, skinned);
-      const line = Math.min(0.26, h * 0.26), width = box.x1 - box.x0 + 2 * pad, from = box.x0 - pad, bow = shut >= 0.9 ? (e.lidCurve / 100) * 0.55 : 0, n = bow ? 6 : 1;
-      if (shut >= 0.9) rect(box.x0 - pad, box.x1 + pad, edge - 0.01, end + pad, skinned);
-      // Geschlossen sitzt die Wimpernlinie im unteren Teil des Auges und kann sich biegen.
-      const base = shut >= 0.9 ? Math.min(edge, end - h * 0.2) : edge;
-      for (let i = 0; i < n; i++) { const t = ((i + 0.5) / n) * 2 - 1, y = base - line - bow * (0.55 - t * t); rect(from + (width * i) / n, from + (width * (i + 1)) / n, y, y + line, dark); }
-    }
-  });
-
-  if (newMouth) {
-    const m = [...map].flatMap((ch, i) => (ch === 'm' ? [[i % 8, i >> 3]] : [])), eyeEnd = Math.max(0, ...eyes.map((x) => x?.box.y1 ?? 0)) || 5;
-    const [mx0, mx1] = m.length ? [Math.min(...m.map((c) => c[0])), Math.max(...m.map((c) => c[0])) + 1] : [3, 5];
-    const cx = (mx0 + mx1) / 2, cy = (m.length ? (Math.min(...m.map((c) => c[1])) + Math.max(...m.map((c) => c[1])) + 1) / 2 : Math.min(7, eyeEnd + 1.4)) - e.mouthY / 100;
-    const w = Math.min(7, Math.min(3, mx1 - mx0) * (e.mouthW / 100)), open = e.mouthOpen / 100, curve = e.mouthCurve / 100, n = curve || e.mouthTilt || open ? 8 : 1;
-    // Weit offen reicht der Mund höchstens bis kurz unter die Augen.
-    const roof = eyeEnd + 0.25 - Math.max(0, e.mouthY / 100);
-    const deep = open * 2.3, dark = mouthColor.map((v) => v * 0.38), shift = Math.min(0, 7.85 - (cy + 0.25 + deep * 0.75 + Math.abs(curve) * 0.35));
-    for (let i = 0; i < n; i++) {
-      const t = ((i + 0.5) / n) * 2 - 1, x0 = cx - w / 2 + (w * i) / n, x1 = x0 + w / n;
-      const y = cy + shift + curve * 0.8 * (0.45 - t * t) * (open ? 0.6 : 1) - (e.mouthTilt / 100) * t * 0.55;
-      if (!open) { rect(x0, x1, y - 0.25, y + 0.25, mouthColor); continue; }
-      // Lachend bleibt die Oberkante gerade und die Unterkante wird rund, traurig umgekehrt.
-      const round = 1 - t ** 4, up = Math.max(roof, y - 0.25 - deep * (curve < 0 ? 0.45 * round : 0.25)), lowY = Math.min(7.9, Math.max(y + 0.25 + deep * (curve < 0 ? 0.3 : 0.75 * round), up + 0.4 + deep * 0.7 * (curve < 0 ? 1 : round)));
-      rect(x0, x1, up, lowY, dark);
-      if (e.mouthTongue && Math.abs(t) < 0.65) rect(x0, x1, lowY - (lowY - up) * 0.3, lowY, [205, 92, 96]);
-      if (e.mouthTeeth) rect(x0, x1, up, up + Math.min(0.42, (lowY - up) * 0.4), [244, 240, 232]);
-    }
+    const shut = half((box.y1 - box.y0) * (n(side ? 'shutL' : 'shutR') / 100)), pad = whites.length ? 0 : 0.5;
+    add(box.x0 - pad, box.x1 + pad, box.y0 - (shut ? pad : 0), shut >= box.y1 - box.y0 ? box.y1 + pad : box.y0 + shut, (x, y) => (pad && !gone(cell(x, y)) ? shapes[0].paint(x, y) : skinAt(x, y)));
   }
 
-  const raised: FaceArt['raised'] = [];
-  if (e.browOn) eyes.forEach((eye, side) => {
-    const x0 = (eye?.box.x0 ?? (side ? 5 : 1)) - 0.12, x1 = (eye?.box.x1 ?? (side ? 7 : 3)) + 0.12, th = 0.5 * (e.browThick / 100), n = 4;
-    const tilt = (side ? e.browTiltL : e.browTiltR) / 100, y = (tops[side] ?? 3) - 0.2 - th - (side ? e.browL : e.browR) / 100;
-    const list = Array.from({ length: n }, (_, i): Rect => {
-      const t = ((i + 0.5) / n) * 2 - 1, top = Math.max(0, y + tilt * (side ? -t : t) * 0.6);
-      return { x0: x0 + ((x1 - x0) * i) / n, x1: x0 + ((x1 - x0) * (i + 1)) / n, y0: top, y1: top + th };
-    });
-    for (const r of list) rect(r.x0, r.x1, r.y0, r.y1, browColor);
-    // Liegt irgendwo Haar darüber, kommt die ganze Braue nach vorn, sonst wäre sie halb verdeckt.
-    const covered = list.some((r) => [r.y0, r.y1 - 0.01].some((yy) => { const xx = (r.x0 + r.x1) / 2; return yy >= 0 && yy < 8 && src.top(xx, yy) && !gone(cellAt(xx, yy)); }));
-    if (covered) raised.push(...list.map((r) => ({ ...r, color: browColor })));
-  });
+  if (e.mouthOn) {
+    const m = [...map].flatMap((ch, i) => (ch === 'm' ? [[i % 8, i >> 3]] : [])), below = eyeEnd || 5;
+    const cx = m.length ? (Math.min(...m.map((c) => c[0])) + Math.max(...m.map((c) => c[0])) + 1) / 2 : 4, wide = n('mouthWide'), tall = n('mouthTall');
+    // Sitzt der Mund im Skin tief, rückt ein großer Mund hoch, statt über das Kinn zu ragen.
+    const want = (m.length ? Math.min(...m.map((c) => c[1])) : Math.min(7, below + 1)) - n('mouthUp');
+    const top = want + tall > 7.5 ? Math.min(want, Math.max(7.5 - tall, below + 0.5)) : want, end = Math.min(8, top + tall), x0 = cx - wide / 2 + n('mouthSide'), x1 = x0 + wide;
+    const paint = () => ({ color: custom('faceMouth') ?? pal.mouth });
+    add(x0, x1, top, end, paint, true);
+    for (const [key, x] of [['cornerR', x0 - 0.5], ['cornerL', x1]] as const) if (e[key] !== 'none') { const y = e[key] === 'up' ? top - 0.5 : end; add(x, x + 0.5, y, y + 0.5, paint, true); }
+  }
 
-  const lines = (key: 'x' | 'y') => shapes.flatMap((s) => s[key]).sort((a, b) => a - b).filter((v, i, l) => i === 0 || v - l[i - 1] > 1e-4);
-  return {
-    xs: lines('x'), ys: lines('y'), raised, hidden: [...map].map(gone),
-    at: (x, y) => {
-      for (let i = shapes.length - 1; i > 0; i--) {
-        const s = shapes[i];
-        if (x < s.x[0] || x > s.x[s.x.length - 1] || y < s.y[0] || y > s.y[s.y.length - 1]) continue;
-        const spot = s.paint(x, y);
-        if (spot) return spot;
-      }
-      return shapes[0].paint(x, y)!;
-    },
+  if (isDrawing(e.faceDraw)) {
+    const inks: Record<string, Shape['paint']> = { s: skinAt, w: () => ({ color: white ?? pal.white }), p: () => ({ color: iris ?? pal.iris }), m: () => ({ color: custom('faceMouth') ?? pal.mouth }), h: () => ({ color: custom('faceHair') ?? pal.hair }) };
+    [...e.faceDraw].forEach((ch, i) => { if (ch !== '.') { const x = (i % 16) / 2, y = (i >> 4) / 2; add(x, x + 0.5, y, y + 0.5, inks[ch], true); } });
+  }
+
+  const grid = Array.from({ length: 8 * k + 1 }, (_, i) => i / k);
+  const lines = (a: 'x0' | 'y0', b: 'x1' | 'y1') => [...grid, ...shapes.flatMap((s) => [s[a], s[b]])].sort((p, q) => p - q).filter((v, i, l) => i === 0 || v - l[i - 1] > 1e-4);
+  const xs = lines('x0', 'x1'), ys = lines('y0', 'y1');
+  const top = (x: number, y: number): [Shape, Spot] => {
+    for (let i = shapes.length - 1; i > 0; i--) {
+      const s = shapes[i];
+      if (x < s.x0 || x > s.x1 || y < s.y0 || y > s.y1) continue;
+      const spot = s.paint(x, y);
+      if (spot) return [s, spot];
+    }
+    return [shapes[0], shapes[0].paint(x, y)!];
   };
+  const raised: FaceArt['raised'] = [];
+  if (layered) for (let j = 1; j < ys.length; j++) for (let i = 1; i < xs.length; i++) {
+    const x = (xs[i - 1] + xs[i]) / 2, y = (ys[j - 1] + ys[j]) / 2;
+    if (!src.top(x, y) || gone(cell(x, y))) continue;
+    const [shape, spot] = top(x, y);
+    if (shape.front) raised.push({ x0: xs[i - 1], x1: xs[i], y0: ys[j - 1], y1: ys[j], color: spot.color });
+  }
+  return { xs, ys, raised, hidden: [...map].map((_, i) => gone(i)), at: (x, y) => top(x, y)[1] };
+}
+
+/** Flaches Vorschaubild des Gesichts mit zweiter Schicht, `n` Bildpunkte breit und hoch. */
+export function facePreview(skin: SkinPixels, overlay: OverlayMode, props: Props, n: number): Uint8ClampedArray<ArrayBuffer> {
+  const art = buildFace(skin, overlay, props), src = reader(skin, overlay !== 'off'), out = new Uint8ClampedArray(n * n * 4);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = ((i + 0.5) / n) * 8, y = ((j + 0.5) / n) * 8;
+    const above = art?.raised.find((r) => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1);
+    const c = above?.color ?? (!art || (src.top(x, y) && !art.hidden[Math.floor(y) * 8 + Math.floor(x)]) ? src.at(x, y) : art.at(x, y).color);
+    out.set([c[0], c[1], c[2], 255], (j * n + i) * 4);
+  }
+  return out;
 }
