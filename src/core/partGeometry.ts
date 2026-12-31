@@ -1,12 +1,15 @@
 import { BufferAttribute, BufferGeometry } from 'three';
+import type { FaceArt } from './face';
 import type { Vec3 } from './nodes';
 import { LINEAR } from './pixels';
 import { FACES, faceCells, PART_DEFS, partBox, pixelAt, type Face, type OverlayMode, type Part, type SkinPixels } from './skin';
 
+const isFront = (f: Face) => f.axis === 2 && f.dir > 0;
+
 /** Baut ein Körperteil mit einem Rechteck pro Skin-Pixel und der Farbe an den Ecken.
  *  Ohne Textur gibt es weder Weichzeichnen noch Farbränder, egal wie groß gerendert wird.
  *  Materialgruppe 0 = deckend, 1 = halbtransparent (z. B. Brillengläser). */
-export function buildPart(part: Part, slim: boolean, overlay: OverlayMode, skin: SkinPixels, glow: SkinPixels | null = null): BufferGeometry {
+export function buildPart(part: Part, slim: boolean, overlay: OverlayMode, skin: SkinPixels, glow: SkinPixels | null = null, face: FaceArt | null = null): BufferGeometry {
   const k = skin.size / 64;
   const def = PART_DEFS[part];
   const box = partBox(part, slim);
@@ -49,9 +52,9 @@ export function buildPart(part: Part, slim: boolean, overlay: OverlayMode, skin:
   const addLayer = (uv: readonly [number, number], grow: number, mode: 'base' | '3d' | 'flat') => {
     const line = (axis: number, n: number) => box.min[axis] - grow + (n / cells[axis]) * (box.size[axis] + 2 * grow);
     // 0 = leer, 1 = halbtransparent, 2 = deckend. Die Grundschicht ist wie im Spiel immer deckend.
-    const solidity = (f: Face, c: Vec3) => { const a = read(f, c, uv)[3]; return mode === 'base' || a > 250 ? 2 : a > 12 ? 1 : 0; };
+    const solidity = (f: Face, c: Vec3) => { if (face && mode !== 'base' && isFront(f) && face.hidden[(7 - Math.floor(c[1] / k)) * 8 + Math.floor(c[0] / k)] && read(f, c, uv)[3] > 250) return 0; const a = read(f, c, uv)[3]; return mode === 'base' || a > 250 ? 2 : a > 12 ? 1 : 0; };
 
-    for (const f of FACES) for (const c of faceCells(f, cells)) {
+    for (const f of FACES) if (!face || mode !== 'base' || !isFront(f)) for (const c of faceCells(f, cells)) {
       const own = solidity(f, c);
       if (!own) continue;
       const px = read(f, c, uv);
@@ -90,6 +93,22 @@ export function buildPart(part: Part, slim: boolean, overlay: OverlayMode, skin:
     }
   };
   addLayer(def.uv, 0, 'base');
+  if (face) {
+    // Bewegliches Gesicht: gleiche Fläche, nur feiner geteilt. So liegt nichts übereinander und nichts flimmert.
+    const front: Face = { axis: 2, dir: 1 }, X = (x: number) => box.min[0] + x, Y = (y: number) => max[1] - y, z = max[2];
+    for (let j = 1; j < face.ys.length; j++) for (let i = 1; i < face.xs.length; i++) {
+      const [x0, x1, y0, y1] = [face.xs[i - 1], face.xs[i], face.ys[j - 1], face.ys[j]], { color: c, from } = face.at((x0 + x1) / 2, (y0 + y1) / 2);
+      const cell = from && ([Math.floor(from[0] * k), cells[1] - 1 - Math.floor(from[1] * k), cells[2] - 1] as Vec3);
+      const shine = cell ? shineOf(front, cell, def.uv).map((v, n) => Math.max(v, overlay === 'off' ? 0 : face.hidden[Math.floor(from[1]) * 8 + Math.floor(from[0])] ? shineOf(front, cell, def.overlayUv)[n] : 0)) : [0, 0, 0];
+      quad(rect(2, z, 0, X(x0), X(x1), 1, Y(y1), Y(y0)), 2, 1, [...c.map((v) => LINEAR[Math.round(v)]), 1], 0, shine);
+    }
+    for (const r of overlay === 'off' ? [] : face.raised) {
+      const front = z + def.inflate + 0.05, rgba = [...r.color.map((v) => LINEAR[Math.round(v)]), 1], [a, b, lo, hi] = [X(r.x0), X(r.x1), Y(r.y1), Y(r.y0)];
+      quad(rect(2, front, 0, a, b, 1, lo, hi), 2, 1, rgba, 0, [0, 0, 0]);
+      for (const [at, dir] of [[a, -1], [b, 1]]) quad(rect(0, at, 1, lo, hi, 2, z, front), 0, dir, rgba, 0, [0, 0, 0]);
+      for (const [at, dir] of [[lo, -1], [hi, 1]]) quad(rect(1, at, 0, a, b, 2, z, front), 1, dir, rgba, 0, [0, 0, 0]);
+    }
+  }
   if (overlay !== 'off') addLayer(def.overlayUv, def.inflate, overlay);
 
   const geometry = new BufferGeometry();

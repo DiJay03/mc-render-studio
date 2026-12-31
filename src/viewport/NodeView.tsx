@@ -7,6 +7,7 @@ import { buildItem, builtinItem, type Hold } from '../core/items';
 import { buildText, textStyle } from '../core/lettering';
 import { useItemImage } from '../ui/items';
 import { bendFrame, isBent, jointOf, splitAtJoint } from '../core/bend';
+import { buildFace, FACE_KEYS } from '../core/face';
 import { buildFrame, buildPart } from '../core/partGeometry';
 import { PART_DEFS, partBox, type OverlayMode, type Part } from '../core/skin';
 import { buildParticles } from '../core/particles';
@@ -180,7 +181,9 @@ function BodyPart({ node, selected }: { node: SceneNode; selected: boolean }) {
   const part = node.props.part as Part;
   const slim = figure?.props.model === 'slim';
   const overlay = (figure?.props.overlay ?? 'off') as OverlayMode;
-  const whole = useMemo(() => buildPart(part, slim, overlay, skin, glowMap), [part, slim, overlay, skin, glowMap]);
+  const faceKey = part === 'head' && figure?.props.faceOn ? [...FACE_KEYS].map((k) => figure.props[k]).join() : '';
+  const face = useMemo(() => (faceKey ? buildFace(skin, overlay, figure!.props) : null), [faceKey, skin, overlay]);
+  const whole = useMemo(() => buildPart(part, slim, overlay, skin, glowMap, face), [part, slim, overlay, skin, glowMap, face]);
   useEffect(() => () => whole.dispose(), [whole]);
   const bent = isBent(node), frame = bendFrame(node);
   const shape = [node.props.bend, node.scale[1], node.scale[2]];
