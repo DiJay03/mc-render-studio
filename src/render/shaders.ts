@@ -15,6 +15,8 @@ export const EDGES = /* glsl */ `
   uniform vec2 uTexel;
   uniform float uOutline, uOutlineWidth, uSeam, uHighlight, uHighlightWidth, uShadowSaturation, uContourLight;
   uniform vec3 uSunView;
+  /** Helle Linien nur an Kanten, die zur Sonne zeigen, dafür auch am Umriss */
+  uniform bool uSunEdges;
   /** Eigene Linienfarben: rgb und wie stark sie gelten; Helligkeit 1 = wie berechnet */
   uniform vec4 uInk, uShine;
   uniform float uInkLight, uShineLight;
@@ -44,6 +46,26 @@ export const EDGES = /* glsl */ `
       if (depth < 1.0) color.rgb = lines(color, depth);
       gl_FragColor = atmosphere(color, depth);
     #endif
+  }
+
+  /** Wie sehr dieser Punkt an einem Umriss liegt, der im Bild zur Sonne zeigt. */
+  float sunContour(vec3 P, vec3 N, float eps, float open) {
+    vec2 outward = vec2(0.0);
+    for (int i = 0; i < 8; i++) {
+      float a = float(i) * 0.7853981634;
+      vec2 dir = vec2(cos(a), sin(a)), q = vUv + dir * uTexel * uHighlightWidth;
+      if (q != clamp(q, 0.0, 1.0)) continue;
+      float dq = texture2D(tDepth, q).r;
+      if (dq < 1.0) {
+        vec3 Q = viewPos(q, dq), M = octDecode(texture2D(tInfo, q).xy);
+        if (dot(N, Q - P) >= -eps || dot(M, P - Q) <= 0.06) continue;
+      }
+      outward += dir;
+    }
+    if (dot(outward, outward) < 0.25) return 0.0;
+    // Steht die Sonne genau hinter der Kamera, zeigt kein Umriss zu ihr.
+    float aside = length(uSunView.xy);
+    return smoothstep(0.1, 0.5, dot(normalize(outward), uSunView.xy / max(aside, 1e-4))) * smoothstep(0.05, 0.3, aside) * open;
   }
 
   vec3 lines(vec4 color, float depth) {
@@ -87,10 +109,18 @@ export const EDGES = /* glsl */ `
         vec4 iq = texture2D(tInfo, q);
         vec3 Q = viewPos(q, dh), M = octDecode(iq.xy);
         if (dot(N, M) < 0.95 && dot(N, Q - P) < eps && dot(M, P - Q) < eps) {
-          glow = max(glow, mix(0.2, 1.0, max(lit(info.z), lit(iq.z))));
+          float hit = max(lit(info.z), lit(iq.z));
+          // Eine Kante leuchtet, wenn ihre Schräge zwischen beiden Flächen zur Sonne zeigt.
+          glow = max(glow, uSunEdges ? smoothstep(0.35, 0.65, dot(normalize(N + M), uSunView)) * smoothstep(0.0, 0.3, hit) : mix(0.2, 1.0, hit));
           bright = max(bright, texture2D(tColor, q).rgb);
         }
       }
+    }
+    // Böden bleiben außen vor, sonst leuchtet der Horizont.
+    if (uSunEdges && info.a > 0.75) {
+      float rim = sunContour(P, N, eps, dot(N, uSunView) > 0.02 ? smoothstep(0.0, 0.3, lit(info.z)) : 1.0);
+      glow = max(glow, rim);
+      line *= 1.0 - rim * uHighlight;
     }
     vec3 c = color.rgb;
     vec3 shine = pow(max(bright, 0.0), vec3(0.6)) * 1.2 * uShineLight;

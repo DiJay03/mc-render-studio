@@ -95,7 +95,7 @@ export class Pipeline {
     uWalls: 0, uWallColor: Array.from({ length: MAX_WALLS }, () => new Vector4()), uWallAt: Array.from({ length: MAX_WALLS }, () => new Vector2()), uWallBlocky: false, uWallSky: false,
     uRimCount: 0, uRimDir: rims(() => new Vector3()), uRimColor: rims(() => new Vector3()), uRimWidth: rims(() => 1),
     uProj: new Matrix4(), uToWorld: new Matrix4(), uPixel: new Vector2(), uSeed: 0, uAo: 0, uAoRadius: 1, uAoLimit: 1,
-    uHaze: 0, uHazeHeight: 1, uHazeEmpty: true, uFog: 0, uFogStart: 0, uFogEnd: 1, uFogColor: new Color(), uSubject: new Vector3(), uContourLight: 0, uSunView: new Vector3(), uHazeColor: new Color(),
+    uHaze: 0, uHazeHeight: 1, uHazeEmpty: true, uFog: 0, uFogStart: 0, uFogEnd: 1, uFogColor: new Color(), uSubject: new Vector3(), uContourLight: 0, uSunView: new Vector3(), uSunEdges: false, uHazeColor: new Color(),
     uBeamMatrix: [], uBeamPos: [], uBeamDir: [], uBeamColor: [], uBeamCone: [], tBeam0: null, tBeam1: null, tBeam2: null, tBeam3: null,
   });
   private readonly emptyBeams = pass(EDGES, {});
@@ -306,6 +306,7 @@ export class Pipeline {
     u.uAoLimit.value = (2 * AO_REACH * frameHeight) / h;
     u.uContourLight.value = look.contourLight;
     u.uSunView.value.copy(lookUniforms.uSunDir.value).transformDirection(camera.matrixWorldInverse);
+    u.uSunEdges.value = look.sunEdges;
     u.uFog.value = look.fog;
     u.uFogStart.value = look.fogStart;
     u.uFogEnd.value = look.fogEnd;

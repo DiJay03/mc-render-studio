@@ -32,7 +32,8 @@ describe('Lichtsäule', () => {
 describe('Nebelwände, Linien und Sonne', () => {
   it('sind im Standard aus und haben bis zu fünf Stufen', () => {
     expect(wallsOf(DEFAULT_LOOK)).toEqual([]);
-    expect(DEFAULT_LOOK).toMatchObject({ outlineTint: 0, outlineLight: 1, highlightTint: 0, highlightLight: 1 });
+    expect(DEFAULT_LOOK).toMatchObject({ outlineTint: 0, outlineLight: 1, highlightTint: 0, highlightLight: 1, sunEdges: false });
+    expect(readLook({ sunEdges: true }).sunEdges).toBe(true);
     for (const p of WALL_PRESETS) { const l = readLook({ ...DEFAULT_LOOK, ...p.value }); expect(l).toEqual({ ...DEFAULT_LOOK, ...p.value }); const at = wallsOf(l).map((w) => w.at); expect(at).toEqual([...at].sort((a, b) => a - b)); }
     expect(readLook({ walls: 99 }).walls).toBe(5);
     expect(wallColors('#c0d0e0', 3).wall3Color).toBe('#c0d0e0');
