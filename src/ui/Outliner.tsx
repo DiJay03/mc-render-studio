@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type DragEvent } from 'react';
 import { flatten, moveNodes } from '../core/doc';
 import { pickBbmodel, pickSchematic } from './imports';
+import { showWorlds } from './worlds';
 import { pickItems } from './items';
 import { ADDABLE_TYPES, NODE_DEFS, type NodeType } from '../core/nodes';
 import { addNode } from './fromPack';
@@ -122,6 +123,7 @@ function AddMenu() {
           <span className="menu-title">Importieren</span>
           <button role="menuitem" onClick={() => { pickBbmodel(); setOpen(false); }}><Icon name="model" />Blockbench-Modell …</button>
           <button role="menuitem" onClick={() => { pickSchematic(); setOpen(false); }}><Icon name={nodeIcon('blocks')} />Minecraft-Map (.bp, .schem) …</button>
+          <button role="menuitem" onClick={() => { void showWorlds(); setOpen(false); }}><Icon name="plane" />Minecraft-Welt …</button>
           <button role="menuitem" onClick={() => { pickItems(); setOpen(false); }}><Icon name="item" />Item aus PNG …</button>
           <button role="menuitem" onClick={() => { pickPack(); setOpen(false); }}><Icon name="pack" />Texturepack …</button>
           </div>

@@ -4,7 +4,7 @@ Lokaler 3D-Editor und Renderer für Minecraft-Szenen. Version 2.0.
 
 ## Windows-Programm
 
-`MC-Render-Studio-Setup-2.8.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
+`MC-Render-Studio-Setup-2.9.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
 
 - **„Der Computer wurde durch Windows geschützt“:** Das Programm ist nicht signiert, deshalb kennt Windows es nicht. „Weitere Informationen“ > „Trotzdem ausführen“.
 - **Bisher im Browser gearbeitet?** Projektdateien lassen sich normal öffnen. Eigene Posen, Looks und Kameras im Browser über „Exportieren“ sichern und im Programm importieren.
@@ -39,7 +39,7 @@ Empfohlen sind Chrome oder Edge: Dort speichert Strg+S direkt in die geöffnete 
 1. **Skin laden:** Skin-PNG auf das Fenster ziehen, während die Figur ausgewählt ist.
 2. **Pose wählen:** Figur anklicken, rechts zum Beispiel „Radfahren“ wählen und einzelne Körperteile nachdrehen.
 3. **Modell dazustellen:** `.bbmodel` auf das Fenster ziehen und unter „Hängt an“ an eine Hand hängen.
-4. **Minecraft-Map laden (wenn gewünscht):** `.bp`, `.schem`, `.schematic` oder `.litematic` auf das Fenster ziehen.
+4. **Minecraft-Map laden (wenn gewünscht):** `.bp`, `.schem`, `.schematic` oder `.litematic` auf das Fenster ziehen, oder über „Hinzufügen“ > „Minecraft-Welt …“ einen Bereich aus einer Welt holen.
 5. **Look und Hintergrund:** Esc drücken, dann rechts unter „Umgebung“ und „Look“ auswählen.
 6. **Kamera:** C drücken, ziehen und mit dem Mausrad fahren, bis der Ausschnitt stimmt.
 7. **Export:** Strg+E, Größe und Qualität wählen, „PNG speichern“.
@@ -155,13 +155,16 @@ Regler: ziehen, mit den Pfeiltasten in kleinen Schritten ändern, Doppelklick st
 ## Minecraft-Schematics
 
 - **Importieren:** Datei ins Fenster ziehen oder „Hinzufügen“ > „Minecraft-Map (.bp, .schem) …“. Gelesen werden `.bp` (Blaupausen von Axiom), `.schem` (WorldEdit ab 1.13), `.schematic` (WorldEdit und MCEdit bis 1.12), `.litematic` (Litematica) und `.nbt` (Konstruktionsblock).
+- **Direkt aus einer Welt:** „Hinzufügen“ > „Minecraft-Welt …“. Das Windows-Programm listet die Welten der üblichen Launcher auf; jede andere öffnest du über „Weltordner wählen …“ oder als ZIP. Auch Ziehen aufs Fenster geht. Gelesen werden Welten der Java Edition ab Version 1.8, verändert wird daran nichts.
+- **Bereich wählen:** Auf der Karte mit der linken Maustaste einen Rahmen ziehen, an Ecken und Rändern anpassen oder verschieben. Rechte Maustaste verschiebt die Karte, das Mausrad zoomt. Möglich sind bis zu 512 × 256 × 512 Blöcke und 400.000 sichtbare Blöcke; Wasser zählt dabei ganz mit. Die Höhe richtet sich nach dem Gelände und lässt sich ändern. „Höhlen auffüllen“ spart Blöcke; für Bauten unter der Erde schaltest du es aus.
+- **Biome:** Welten und `.schem`-Dateien mit Biomen färben Gras, Laub und Wasser je nach Stelle wie im Spiel, mit den Farben des Texturepacks und auch bei eigenen Biomen aus Datenpaketen der Welt. Unter „Objekt“ steht „Gras- und Laubfarbe“ dann auf „Biome der Map“; jede andere Auswahl färbt alles einheitlich. Ohne Minecraft-Dateien gilt das häufigste Biom für alles. `.bp`, `.litematic` und `.nbt` enthalten keine Biome.
 - **Platzierung:** Die Figur steht danach auf einem freien, ebenen Platz des Baus. Der flache Boden der Szene wird dabei ausgeblendet; das Auge in der Szene-Liste holt ihn zurück.
   Anderer Platz: Bau auswählen, mit G waagerecht verschieben, dann „Höhe an Figur anpassen“.
 - **Wie in Minecraft:** Mit geladenen Minecraft-Dateien hat jeder Block sein echtes Modell in seinem Blockstate, dazu Wasser und Lava mit richtigen Höhen, Strömung und gefluteten Blöcken. Unter „Objekt“ > „Darstellung“ lässt sich das umstellen.
   Bauten aus älteren Projekten bitte einmal neu importieren, denn dort sind nicht alle Blockstates gespeichert.
 - **Truhen, Schilder und Entities:** Mit geladenen Minecraft-Dateien erscheinen auch Blöcke, die das Spiel selbst zeichnet: Truhen, Shulker-Kisten, Betten, Köpfe, Banner mit Mustern, Krüge, Kupfergolem-Statuen und Schilder mit ihrer Schrift. Dazu kommen Item-Rahmen, Rüstungsständer mit Rüstung, Trims und Items in der Hand, Gemälde, Block-, Item- und Text-Displays, liegende Items sowie Items in Regalen und auf Lagerfeuern. Alles benutzt das Texturepack des Baus, auch eigene Item-Modelle über `custom_model_data` oder `item_model`. „Entities anzeigen“ im Reiter „Objekt“ blendet Rahmen, Ständer, Displays und Ähnliches aus.
 - **Skins von Spielerköpfen** lädt das Windows-Programm beim Import von Mojang (`textures.minecraft.net`); übertragen wird nur die Kennung des Bildes. Danach liegen sie im Projekt. Ohne Internet und im Browser zeigen die Köpfe Steve.
-- **Noch nicht dabei:** Tiere und Monster, Bilder auf Karten, die Biome der Map und eigene Entity-Modelle von OptiFine. Was beim Import ausgelassen wurde, steht im Hinweis danach. Maps aus Projekten vor Version 2.8 einmal neu importieren, damit die Zusatzdaten dazukommen.
+- **Noch nicht dabei:** Tiere und Monster, Bilder auf Karten und eigene Entity-Modelle von OptiFine. Was beim Import ausgelassen wurde, steht im Hinweis danach. Maps aus Projekten vor Version 2.8 einmal neu importieren, damit die Zusatzdaten dazukommen.
 - **Vereinfacht, ohne Minecraft-Dateien:** Treppen, Stufen, Zäune, Mauern, Scheiben, Türen, Falltüren, Fackeln, Laternen, Teppiche, Schnee, Pflanzen und liegende Stämme behalten ihre Form.
   Ohne Texturepack sind die Texturen eigene, denn die Originale darf das Programm nicht mitliefern. Schilder, Banner, Köpfe, Schienen, Knöpfe und Redstone-Leitungen fehlen ohne Minecraft-Dateien.
 - **Unbekannte Blöcke**, etwa aus Mods, werden Stein. Eine Meldung nennt ihre Namen.

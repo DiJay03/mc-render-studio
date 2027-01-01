@@ -83,6 +83,7 @@ else {
     });
     files = require('./files.cjs')(() => win);
     require('./game.cjs');
+    require('./worlds.cjs');
     open();
     require('./updates.cjs')(() => win, () => { leaving = true; });
   });

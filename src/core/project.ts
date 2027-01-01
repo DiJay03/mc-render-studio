@@ -1,6 +1,7 @@
 import { DIRECTIONS } from './bbmodel';
 import { blockDef, cellAt, cellKey, isShape, materialOf, MAX_CELLS, type Cells } from './blocks';
 import { isOrigin } from './packBlocks';
+import { checkBiomes } from './biomes';
 import { readThings, skinAsset, skinsOf } from './things';
 import { pivotOf } from './character';
 import { splitLeather } from './armor';
@@ -127,7 +128,7 @@ export function parseProject(text: string): Doc {
       rotation: vec(raw.rotation, [0, 0, 0]),
       scale: safeScale(vec(raw.scale, [1, 1, 1])),
       props: Object.fromEntries(def.fields.map((f) => [f.key, readProp(f, props[f.key], assets)])),
-      ...(type === 'blocks' && { cells: readCells(raw.cells, assets), ...(Array.isArray(raw.things) && raw.things.length && { things: readThings(raw.things) }) }),
+      ...(type === 'blocks' && { cells: readCells(raw.cells, assets), ...(Array.isArray(raw.things) && raw.things.length && { things: readThings(raw.things) }), ...(raw.biomes !== undefined && { biomes: checkBiomes(raw.biomes) ?? undefined }) }),
       ...(type === 'cube' && { cube: readCube(raw.cube, assets) }),
     };
     nodes[id].children = (Array.isArray(raw.children) ? raw.children : []).map((c) => visit(c, id));

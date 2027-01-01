@@ -16,6 +16,12 @@ contextBridge.exposeInMainWorld('desktop', {
     read: (id) => ipcRenderer.invoke('game-read', Number(id)),
     skin: (id) => ipcRenderer.invoke('game-skin', String(id)),
   },
+  worlds: {
+    list: () => ipcRenderer.invoke('world-list'),
+    pick: () => ipcRenderer.invoke('world-pick'),
+    files: (id) => ipcRenderer.invoke('world-files', Number(id)),
+    read: (id, path) => ipcRenderer.invoke('world-read', Number(id), String(path)),
+  },
   updates: {
     get: () => ipcRenderer.invoke('update-get'),
     check: () => ipcRenderer.invoke('update-check'),

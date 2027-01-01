@@ -4,6 +4,7 @@ import { blankImage, mix, rgb, type PixelImage } from './pixels';
 import type { Panel } from './shapes';
 import { guessOrigin, parseOrigin, type PackLook } from './packBlocks';
 import type { Quad } from './models';
+import { tintIndex, type BiomeTint, type Tints } from './biomes';
 import type { Vec3 } from './nodes';
 
 /** Gesetzte Blöcke: „x,y,z“ → Material, wahlweise mit „|“ und Form. Block (0,0,0) reicht von 0 bis 1.
@@ -213,22 +214,22 @@ type Kind = 'solid' | 'glass' | 'glow';
 /** Bilder aus einem Texturepack: je Seite eine oder mehrere Varianten. */
 export interface PackImages { look: PackLook; images: PixelImage[][] }
 /** Fläche aus einem Modell des Spiels samt fertig eingefärbtem Bild. */
-export interface GameQuad extends Quad { image: PixelImage }
+export interface GameQuad extends Quad { image: PixelImage; /** Graues Bild, das erst im Netz die Farbe seines Bioms bekommt */ shade?: BiomeTint }
 export interface GameModel { parts: { weight: number; quads: GameQuad[] }[][] }
 /** Ruhende Flüssigkeit, ganzes Bild der Strömung und der Ausschnitt für die Seiten. */
 export type FluidImages = [still: PixelImage, flow: PixelImage, side: PixelImage];
-export interface GameImages { models: Record<string, GameModel>; fluids: { water?: FluidImages; lava?: FluidImages }; /** Flächen, die das Spiel selbst zeichnet, etwa Truhen; sie liegen in einem eigenen Netz */ extras: Record<string, Panel[]> }
+export interface GameImages { models: Record<string, GameModel>; fluids: { water?: FluidImages; lava?: FluidImages }; /** Flächen, die das Spiel selbst zeichnet, etwa Truhen; sie liegen in einem eigenen Netz */ extras: Record<string, Panel[]>; /** Farben je Spalte, wenn die Map eigene Biome hat */ tints?: Tints }
 export const NO_GAME: GameImages = { models: {}, fluids: {}, extras: {} };
 
 /** Welche der 16 × 16 Felder einer Blockseite bedeckt sind; `full` = alle. */
 interface Cover { rows: Uint16Array; full: boolean }
-interface BakedQuad { p: number[]; uv: number[]; n: readonly number[]; tile: number; part: number; /** Nummer in SIDES, wenn die Fläche genau auf dem Rand liegt */ side: number; cover: Cover | null }
+interface BakedQuad { shade?: BiomeTint; p: number[]; uv: number[]; n: readonly number[]; tile: number; part: number; /** Nummer in SIDES, wenn die Fläche genau auf dem Rand liegt */ side: number; cover: Cover | null }
 interface Baked { id: string; parts: { weight: number; quads: BakedQuad[] }[][]; /** Je Seite: undurchsichtig bedeckt, überhaupt bedeckt */ solid: (Cover | null)[]; any: (Cover | null)[] }
 export interface Atlas {
   texture: DataTexture; tile: Record<string, number>; cols: number; rows: number; size: number; kind: Record<string, Kind>;
   /** Blöcke mit Texturen aus einem Pack, nach Namen im Spiel. */
   pack: Record<string, { look: PackLook; tiles: number[][]; kind: Kind }>;
-  game: Record<string, Baked>; fluids: Partial<Record<'water' | 'lava', number[]>>; extras: GameImages['extras'];
+  game: Record<string, Baked>; fluids: Partial<Record<'water' | 'lava', number[]>>; extras: GameImages['extras']; tints?: Tints;
 }
 const MAX_ATLAS = 8192;
 const seeThrough = (i: PixelImage) => i.data.some((v, k) => k % 4 === 3 && v < 250);
@@ -269,7 +270,7 @@ export function buildAtlas(materials: string[], own: Record<string, PixelImage>,
   });
   const texture = new DataTexture(data, cols * size, rows * size);
   Object.assign(texture, { magFilter: NearestFilter, minFilter: NearestFilter, colorSpace: SRGBColorSpace, needsUpdate: true });
-  return { texture, tile, cols, rows, size, kind, pack, game, fluids, extras: real.extras };
+  return { texture, tile, cols, rows, size, kind, pack, game, fluids, extras: real.extras, tints: real.tints };
 }
 
 /** Ecken jeder Seite gegen den Uhrzeigersinn von außen, links unten beginnend. `face`: 0 oben, 1 Seite, 2 unten. */
@@ -318,7 +319,7 @@ function bakeModel(origin: string, m: GameModel, tileFor: (i: PixelImage) => num
     const axis = q.n.findIndex((v) => Math.abs(v) > 0.9999), side = axis < 0 ? -1 : axis * 2 + (q.n[axis] > 0 ? 0 : 1), edge = side % 2 ? 0 : 1;
     const flush = side >= 0 && [0, 3, 6, 9].every((i) => Math.abs(q.p[i + axis] - edge) < 1e-5), layer = q.sheer && layerOf(q.image) ? 1 : layerOf(q.image);
     const lit = q.lit || (glows && (!props.lit || BRIGHT.test(q.tex.tex) || GLOWING.test(id)));
-    return { p: q.p, uv: q.uv, n: q.n, tile: tileFor(q.image), part: lit ? 2 : layer, side: flush ? side : -1, cover: flush ? coverOf(q.p, axis) : null };
+    return { shade: q.shade, p: q.p, uv: q.uv, n: q.n, tile: tileFor(q.image), part: lit ? 2 : layer, side: flush ? side : -1, cover: flush ? coverOf(q.p, axis) : null };
   }) })));
   const first = parts.flatMap((p) => p[0].quads), on = (side: number, all: boolean) => join(first.flatMap((q, i) => (q.side === side && q.cover && (all || layerOf(m.parts.flatMap((p) => p[0].quads)[i].image) === 0) ? [q.cover] : [])));
   return { id, parts, solid: [0, 1, 2, 3, 4, 5].map((s) => on(s, false)), any: [0, 1, 2, 3, 4, 5].map((s) => on(s, true)) };
@@ -433,12 +434,15 @@ export function buildBlocks(cells: Cells, atlas: Atlas, variation: number): Buff
     const [x, y, z] = cellAt(key), here = at(x, y, z), look = lookAt(here)!;
     let part = parts[look.kind === 'glass' ? 1 : look.kind === 'glow' ? 2 : 0];
     const tone = 1 + (hash(x, z, y + 77) - 0.5) * 0.5 * variation;
+    // Farbe des Bioms für die nächsten Flächen
+    let hue: Float32Array | null = null;
+    const spot = atlas.tints ? tintIndex(atlas.tints, x, z) : 0;
     const put = (corner: number[], n: readonly number[], u: number, v: number, col: number, row: number) => {
       part.pos.push(x + corner[0], y + corner[1], z + corner[2]);
       part.nor.push(n[0], n[1], n[2]);
       // Ein Hauch nach innen, damit nie das Nachbarbild durchscheint.
       part.uv.push((col + 0.001 + u * 0.998) / atlas.cols, (row + 1 - (0.001 + v * 0.998)) / atlas.rows);
-      part.col.push(tone, tone, tone);
+      if (hue) part.col.push(tone * hue[spot], tone * hue[spot + 1], tone * hue[spot + 2]); else part.col.push(tone, tone, tone);
     };
     // `face`: 0 oben, 1 Seite, 2 unten; `side`: Nummer in SIDES, danach richten sich Texturepacks.
     const tileOf = (face: number, side: number) => {
@@ -446,7 +450,12 @@ export function buildBlocks(cells: Cells, atlas: Atlas, variation: number): Buff
       return [tile % atlas.cols, Math.floor(tile / atlas.cols)];
     };
     const beside = (side: number) => { const { n } = SIDES[side]; return lookAt(here + (n[1] * dim[2] + n[2]) * dim[0] + n[0]); };
-    if (look.fluid) { part = parts[look.fluid.kind === 'lava' ? 2 : 1]; drawFluid(look, look.fluid, beside, (dx, dy, dz) => lookAt(at(x + dx, y + dy, z + dz)), atlas, put); }
+    if (look.fluid) {
+      part = parts[look.fluid.kind === 'lava' ? 2 : 1];
+      if (look.fluid.kind === 'water') hue = atlas.tints?.water ?? null;
+      drawFluid(look, look.fluid, beside, (dx, dy, dz) => lookAt(at(x + dx, y + dy, z + dz)), atlas, put);
+      hue = null;
+    }
     if (look.empty) continue;
     if (look.game) {
       const dx = look.loose ? (hash(x, z, 501) - 0.5) * 0.5 : 0, dz = look.loose ? (hash(x, z, 502) - 0.5) * 0.5 : 0;
@@ -459,6 +468,7 @@ export function buildBlocks(cells: Cells, atlas: Atlas, variation: number): Buff
             if (next?.game ? !!q.cover && (inside(q.cover, next.game.solid[other]) || (next.game.id === look.game!.id && MERGES.test(next.game.id) && inside(q.cover, next.game.any[other]))) : !!next && next.full && next.kind !== 'glass') continue;
           }
           part = parts[q.part];
+          hue = (q.shade && atlas.tints?.[q.shade]) ?? null;
           for (let i = 0; i < 4; i++) put([q.p[i * 3] + dx, q.p[i * 3 + 1], q.p[i * 3 + 2] + dz], q.n, q.uv[i * 2], 1 - q.uv[i * 2 + 1], q.tile % atlas.cols, Math.floor(q.tile / atlas.cols));
         }
       });

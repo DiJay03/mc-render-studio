@@ -11,7 +11,8 @@ import { ADDED, place, Pose, type Env, type Panel } from '../core/shapes';
 import { blockExtras, drawThing, skinAsset, type BlockThing, type Drawn, type Thing } from '../core/things';
 import { loadItem } from './items';
 import { contentChanged } from '../render/stage';
-import { faceOf, OpenPack, packStore, usePack, sharePack } from './packs';
+import { blendTints, isBiomeTint, type Biomes, type BiomeTint } from '../core/biomes';
+import { faceOf, gameTint, OpenPack, packStore, usePack, sharePack } from './packs';
 
 /** Modelle und Texturen aus der eigenen Minecraft-Installation. Sie bleiben auf diesem Rechner und landen in keinem Projekt. */
 export interface Installed { id: number; version: string; place: string; at: number }
@@ -116,6 +117,7 @@ class Stack {
     if (!e) this.envs.set(biome, (e = { book: this.book, has: this.source.has, json: this.source.json, face: (t) => this.face(t, biome), skin: async (id) => { const a = useStore.getState().doc.assets[skinAsset(id)]; return a ? loadItem(a.data).catch(() => null) : null; }, glyph }));
     return e;
   }
+  tint = (t: BiomeTint, b: Biomes) => Promise.all(b.names.map((n) => gameTint(this.packs, t, n, b.own?.[n])));
   private readonly faces = new Map<string, Promise<PixelImage | null>>();
   readonly face = (t: Parameters<typeof faceOf>[1], biome: string) => faceOf(this.packs, t, biome, this.faces);
 }
@@ -148,35 +150,36 @@ function stackOf(game: OpenPack, pack: OpenPack | null): Stack {
 const FLUID = { water: 'water' as const, lava: undefined };
 const WATERY = /(^|[[,])waterlogged=true|^(water|kelp|kelp_plant|seagrass|tall_seagrass|bubble_column)(\[|$)/;
 
-async function gameImages(stack: Stack, biome: string, origins: string[]): Promise<GameImages> {
+async function gameImages(stack: Stack, biome: string, origins: string[], biomes?: Biomes): Promise<GameImages> {
   const out: GameImages = { models: {}, fluids: {}, extras: {} }, env = stack.env(biome);
+  if (biomes) { const [grass, leaves, dry, water] = await Promise.all((['grass', 'leaves', 'dry', 'water'] as const).map((t) => stack.tint(t, biomes))); out.tints = blendTints(biomes, { grass, leaves, dry, water }); }
   await Promise.all(origins.map(async (origin) => {
     const [id, props] = parseOrigin(origin), parts = await stack.book.bake(id.replace('/', ':'), props);
     const extras = await blockExtras(env, origin, undefined, !!parts?.length && !ADDED.test(id)).catch((e) => { console.warn(`${origin} ist nicht lesbar`, e); return []; });
     if (extras.length) out.extras[origin] = extras;
     if (!parts?.length) return;
     out.models[origin] = { parts: await Promise.all(parts.map((list) => Promise.all(list.map(async ({ weight, quads }) => ({
-      weight, quads: (await Promise.all(quads.map(async (q) => ({ ...q, image: await stack.face(q.tex, biome) })))).filter((q): q is GameQuad => !!q.image),
+      weight, quads: (await Promise.all(quads.map(async (q) => { const shade = biomes && isBiomeTint(q.tex.tint) ? q.tex.tint : undefined; return { ...q, ...(shade && { shade }), image: await stack.face(shade ? { ...q.tex, tint: undefined } : q.tex, biome) }; }))).filter((q): q is GameQuad => !!q.image),
     }))))) };
   }));
   for (const k of ['water', 'lava'] as const) {
     if (!origins.some((o) => (k === 'water' ? WATERY.test(o) : /^lava(\[|$)/.test(o)))) continue;
-    const [still, flow] = await Promise.all(['still', 'flow'].map((n) => stack.face({ tex: `block/${k}_${n}`, tint: FLUID[k] }, biome)));
+    const [still, flow] = await Promise.all(['still', 'flow'].map((n) => stack.face({ tex: `block/${k}_${n}`, tint: biomes ? undefined : FLUID[k] }, biome)));
     if (still && flow) out.fluids[k] = [still, half(flow), quarter(flow)] satisfies FluidImages;
   }
   return out;
 }
 
 /** Modelle und Bilder für alle Blockarten eines Baus; leer, solange Minecraft nicht geladen ist. */
-export function useGameImages(on: boolean, ref: string, biome: string, cells: string[]): GameImages {
+export function useGameImages(on: boolean, ref: string, biome: string, cells: string[], biomes?: Biomes): GameImages {
   const game = useGame((s) => s.game), pack = usePack(ref), stack = on && game && (!ref || pack !== undefined) ? stackOf(game, pack ?? null) : null;
   const key = useMemo(() => cells.join('\n'), [cells]), [state, set] = useState<{ stack: Stack | null; images: GameImages }>({ stack: null, images: NO_GAME });
   useEffect(() => {
     if (!stack) return;
     let alive = true;
-    void gameImages(stack, biome, [...new Set(cells.map(originOfCell).filter((o) => o !== null))]).then((images) => { if (alive) { set({ stack, images }); contentChanged(); } }, (e) => console.warn('Modelle nicht lesbar', e));
+    void gameImages(stack, biome, [...new Set(cells.map(originOfCell).filter((o) => o !== null))], biomes).then((images) => { if (alive) { set({ stack, images }); contentChanged(); } }, (e) => console.warn('Modelle nicht lesbar', e));
     return () => { alive = false; };
-  }, [stack, biome, key]);
+  }, [stack, biome, key, biomes]);
   return stack && state.stack === stack ? state.images : NO_GAME;
 }
 export interface Decor { blocks: Record<string, Panel[]>; loose: Drawn[] }

@@ -323,3 +323,19 @@ input[type="range"]:hover:not(:disabled)::-webkit-slider-thumb { background: #ff
 .closing { width: min(460px, calc(100vw - 32px)); }
 .closing p { margin: 10px 0 16px; }
 .closing .buttons { display: flex; justify-content: flex-end; gap: 8px; }
+.world { width: min(1180px, calc(100vw - 40px)); height: min(800px, calc(100vh - 40px)); }
+.world .note { padding: 2px 0 8px; }
+.world-list { flex: 1; min-height: 0; overflow: auto; padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 4px; }
+.world-list button { height: auto; padding: 8px 12px; justify-content: space-between; gap: 16px; }
+.world-list button span { overflow: hidden; text-overflow: ellipsis; }
+.world .gallery-tools + .note { padding: 0 16px 8px; }
+.world-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 290px; }
+.world-map { position: relative; min-height: 0; overflow: hidden; }
+.world-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.world-side { padding: 12px 14px; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+.world-side .actions { padding: 0; }
+.world-side .actions:empty { display: none; }
+.world-side .primary { justify-content: center; flex: none; height: 32px; margin-top: auto; }
+.world-span { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
+.world-span .muted { grid-column: 1 / -1; }
+.world-size { padding: 6px 0; }

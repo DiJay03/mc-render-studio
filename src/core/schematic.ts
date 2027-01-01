@@ -2,6 +2,7 @@ import type { Cells } from './blocks';
 import type { Vec3 } from './nodes';
 import { MAX_CELLS, MAX_COORD } from './blocks';
 import { connects, modernBlock, translate } from './minecraft';
+import { biomeName, makeBiomes, type Biomes } from './biomes';
 import { isOrigin, originOf } from './packBlocks';
 import { dyeAt, MAX_THINGS, readBlockEntity, readEntity, stateOrigin, type Thing } from './things';
 import { parseNbt, unpack, type Nbt, type NbtObject } from './nbt';
@@ -19,20 +20,27 @@ export interface Schematic {
   things: Thing[];
   /** Entities, die das Programm nicht zeichnen kann, mit Anzahl */
   skipped: Record<string, number>;
+  /** Biome je Spalte, wenn die Datei sie enthält */
+  biomes: Biomes | null;
 }
 /** Unsichtbares, auch im Spiel */
 const NOTHING = /^(minecraft:)?(air|cave_air|void_air|structure_void|barrier|light|moving_piston|undefined)$/;
-type State = { name: string; props: Record<string, string> };
+export type State = { name: string; props: Record<string, string> };
 /** Ein Quader voller Blöcke. `at` liefert die Nummer in `states`, Reihenfolge x, dann z, dann y. */
-interface Region { size: [number, number, number]; origin: [number, number, number]; states: State[]; at: ArrayLike<number>; tiles?: Tagged[]; entities?: Tagged[]; old?: boolean }
+export interface Region { size: [number, number, number]; origin: [number, number, number]; states: State[]; at: ArrayLike<number>; tiles?: Tagged[]; entities?: Tagged[]; old?: boolean;
+  /** Biom an einer Stelle im Bereich */
+  biome?: (x: number, y: number, z: number) => string | null;
+  /** Höhlen auffüllen. Der Wert ist die Höhe von Weltkoordinate 0 im Bereich; darunter liegt Tiefenschiefer */
+  ground?: number }
 /** Zusatzdaten mit Ort im Bereich */
-interface Tagged { pos: number[]; data: NbtObject }
+export interface Tagged { pos: number[]; data: NbtObject }
 
 /** Auch im Spiel unsichtbar oder leer */
 const QUIET = /^(marker|interaction|area_effect_cloud|item_display|block_display|text_display|armor_stand|item|ArmorStand|Item|player)$/;
 /** Ab so vielen Blöcken entfallen die im Inneren, die niemand sieht. */
 const HOLLOW_FROM = 60000;
 const MAX_VOLUME = 120e6;
+const TOO_MANY = `Der Bau hat zu viele sichtbare Blöcke (mehr als ${MAX_CELLS.toLocaleString('de-DE')}). Bitte einen kleineren Ausschnitt nehmen.`;
 
 const obj = (v: Nbt | undefined): NbtObject | null => (v && typeof v === 'object' && !Array.isArray(v) && !ArrayBuffer.isView(v) ? (v as NbtObject) : null);
 const int = (v: Nbt | undefined) => (typeof v === 'number' ? v : typeof v === 'bigint' ? Number(v) : NaN);
@@ -43,7 +51,7 @@ const volumeOf = (size: number[]) => {
   if (v > MAX_VOLUME) throw new Error(`Der Bereich ist mit ${size.join(' × ')} Blöcken zu groß. Bitte in Minecraft einen kleineren Ausschnitt speichern.`);
   return v;
 };
-const tags = (v: Nbt | undefined): NbtObject[] => (Array.isArray(v) ? v : []).map(obj).filter((x) => x !== null);
+export const tags = (v: Nbt | undefined): NbtObject[] => (Array.isArray(v) ? v : []).map(obj).filter((x) => x !== null);
 const three = (v: Nbt | undefined) => { const l = Array.isArray(v) || ArrayBuffer.isView(v) ? Array.from(v as Nbt[], int) : []; return l.length === 3 && l.every(Number.isFinite) ? l : null; };
 const named = (list: NbtObject[], k = ['x', 'y', 'z']): Tagged[] => list.flatMap((data) => { const pos = k.map((n) => int(data[n])); return pos.every(Number.isFinite) ? [{ pos, data }] : []; });
 /** Ort von Entities: Je nach Programm zählt er ab der Ecke des Baus oder als Weltkoordinate. Es gilt, was im Bau liegt. */
@@ -53,35 +61,47 @@ function entitiesIn(list: NbtObject[], size: number[], corners: (number[] | null
   const { c } = tries.reduce((a, b) => (b.hits > a.hits ? b : a));
   return all.map(({ pos, data }) => ({ data, pos: pos.map((p, i) => p - c[i]) }));
 }
-const propsOf = (v: Nbt | undefined) => Object.fromEntries(Object.entries(obj(v) ?? {}).map(([k, x]) => [k, String(x)]));
+export const propsOf = (v: Nbt | undefined) => Object.fromEntries(Object.entries(obj(v) ?? {}).map(([k, x]) => [k, String(x)]));
 /** „minecraft:oak_log[axis=x]“ */
 const stateOf = (text: string): State => {
   const [, name, list = ''] = text.match(/^([^[]*)(?:\[(.*)\])?$/) ?? [, text];
   return { name: name!, props: Object.fromEntries(list.split(',').filter(Boolean).map((p) => p.split('=') as [string, string])) };
 };
 
-/** WorldEdit ab 1.13 (.schem), Fassung 1 bis 3. */
-function readSponge(root: NbtObject): Region {
-  const blocks = obj(root.Blocks) ?? root, palette = obj(blocks.Palette), data = blocks.Data ?? blocks.BlockData;
-  if (!palette || !(data instanceof Uint8Array)) throw broken();
-  const size = [root.Width, root.Height, root.Length].map((v) => int(v) & 0xffff) as Region['size'], n = volumeOf(size), at = new Uint32Array(n), states: State[] = [];
-  for (const [text, id] of Object.entries(palette)) states[int(id)] = stateOf(text);
-  let p = 0;
-  for (let i = 0; i < n; i++) {
+function varints(data: Uint8Array, n: number): Uint32Array {
+  const at = new Uint32Array(n);
+  for (let i = 0, p = 0; i < n; i++) {
     let v = 0, shift = 0, b: number;
     do { if (p >= data.length || shift > 28) throw broken(); b = data[p++]; v |= (b & 127) << shift; shift += 7; } while (b & 128);
     at[i] = v;
   }
+  return at;
+}
+/** Biome stehen ab Fassung 3 je Block, davor je Spalte. Fehlen sie oder sind sie beschädigt, bleibt der Bau trotzdem lesbar. */
+function spongeBiomes(root: NbtObject, [w, h, l]: number[]): Region['biome'] {
+  const box = obj(root.Biomes), palette = obj(box?.Palette) ?? obj(root.BiomePalette), data = box?.Data ?? root.BiomeData;
+  if (!palette || !(data instanceof Uint8Array)) return undefined;
+  const names: string[] = [];
+  for (const [name, id] of Object.entries(palette)) names[int(id)] = biomeName(name);
+  try { const at = varints(data, box ? w * h * l : w * l); return (x, y, z) => names[at[(box ? y * l + z : z) * w + x]] ?? null; } catch { return undefined; }
+}
+
+/** WorldEdit ab 1.13 (.schem), Fassung 1 bis 3. */
+function readSponge(root: NbtObject): Region {
+  const blocks = obj(root.Blocks) ?? root, palette = obj(blocks.Palette), data = blocks.Data ?? blocks.BlockData;
+  if (!palette || !(data instanceof Uint8Array)) throw broken();
+  const size = [root.Width, root.Height, root.Length].map((v) => int(v) & 0xffff) as Region['size'], n = volumeOf(size), at = varints(data, n), states: State[] = [];
+  for (const [text, id] of Object.entries(palette)) states[int(id)] = stateOf(text);
   const meta = obj(root.Metadata), offset = three(root.Offset), we = obj(meta?.WorldEdit), shift = [meta?.WEOffsetX, meta?.WEOffsetY, meta?.WEOffsetZ].map((x) => int(x)), origin = three(we?.Origin);
   const corner = offset && shift.every(Number.isFinite) ? offset.map((o, i) => o - shift[i]) : null, tiles = tags(blocks.BlockEntities ?? root.BlockEntities ?? root.TileEntities);
   return {
-    size, origin: [0, 0, 0], states, at, tiles: tiles.flatMap((t) => { const pos = three(t.Pos); return pos ? [{ pos, data: obj(t.Data) ?? t }] : []; }),
+    size, origin: [0, 0, 0], states, at, biome: spongeBiomes(root, size), tiles: tiles.flatMap((t) => { const pos = three(t.Pos); return pos ? [{ pos, data: obj(t.Data) ?? t }] : []; }),
     entities: entitiesIn(tags(root.Entities), size, [offset, corner, offset && origin && offset.map((o, i) => o + origin[i])]),
   };
 }
 
 /** MCEdit und WorldEdit bis 1.12 (.schematic) mit Blocknummern. */
-function readLegacy(root: NbtObject): Region {
+export function readLegacy(root: NbtObject): Region {
   const { Blocks: low, Data: data, AddBlocks: high } = root;
   if (!(low instanceof Uint8Array) || !(data instanceof Uint8Array)) throw broken();
   const size = [root.Width, root.Height, root.Length].map((v) => int(v) & 0xffff) as Region['size'], n = volumeOf(size), at = new Uint32Array(n), states: State[] = [], index = new Map<number, number>();
@@ -217,7 +237,30 @@ export async function parseSchematic(file: Uint8Array): Promise<Schematic> {
   if (root.Materials === 'Pocket') throw new Error('Schematics der Pocket Edition werden nicht unterstützt.');
   const regions = axiom ? readAxiom(root) : root.Regions ? readLitematic(root) : root.palette || root.palettes ? [readStructure(root)] : obj(root.Blocks) || root.BlockData ? [readSponge(root)] : root.Blocks ? [readLegacy(root)] : null;
   if (!regions?.length) throw new Error('Darin stehen keine Blöcke. Unterstützt werden .schem, .schematic, .litematic, .nbt und .bp.');
+  return assemble(regions);
+}
 
+/** Weiter reicht das Tageslicht nicht in Höhlen hinein. */
+const DAYLIGHT = 20;
+/** Füllt Höhlen, die vom Himmel aus nicht zu sehen sind. Liefert, welche Stellen nun gefüllt sind. */
+function fillCaves(r: Region, dense: boolean[], stone: number): boolean {
+  const [w, h, l] = r.size, layer = w * l, at = r.at as Uint16Array | Uint32Array, near = new Uint8Array(at.length);
+  let sky = 0, edge: number[] = [];
+  for (let c = 0; c < layer; c++) for (let i = c + layer * (h - 1); i >= 0 && !dense[at[i]]; i -= layer) { near[i] = 1; sky++; }
+  // Ganz unter der Erde gibt es keinen Himmel; dann bleibt alles, wie es ist.
+  if (sky < layer) return false;
+  const around = (i: number, visit: (j: number) => void) => {
+    const x = i % w, z = Math.floor(i / w) % l;
+    if (x > 0) visit(i - 1); if (x < w - 1) visit(i + 1); if (z > 0) visit(i - w); if (z < l - 1) visit(i + w); if (i >= layer) visit(i - layer); if (i < at.length - layer) visit(i + layer);
+  };
+  for (let i = 0; i < at.length; i++) if (near[i] === 1) around(i, (j) => { if (!near[j] && !dense[at[j]]) { near[j] = 2; edge.push(j); } });
+  for (let step = 0; step < DAYLIGHT && edge.length; step++) { const more: number[] = []; for (const i of edge) around(i, (j) => { if (!near[j] && !dense[at[j]]) { near[j] = 2; more.push(j); } }); edge = more; }
+  for (let i = 0; i < at.length; i++) if (!near[i] && !dense[at[i]]) at[i] = Math.floor(i / layer) < r.ground! ? stone + 1 : stone;
+  return true;
+}
+
+/** Baut aus eingelesenen Bereichen die Blöcke des Programms. */
+export function assemble(regions: Region[]): Schematic {
   const unknown = new Set<string>(), min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
   const parts = regions.map((r) => {
     const blocks = r.states.map((s) => { let t = translate(s.name, s.props); const origin = originOf(s.name, s.props);
@@ -225,6 +268,8 @@ export async function parseSchematic(file: Uint8Array): Promise<Schematic> {
       if (!t.block && isOrigin(origin) && !NOTHING.test(s.name)) t = { ...t, block: 'stone|n' };
       // Der Name im Spiel bleibt am Block, damit ein Texturepack später die passenden Bilder findet.
       return { ...t, block: t.block && isOrigin(origin) ? `${t.block}${t.block.includes('|') ? '' : '|'}|${origin}` : t.block, name: s.name, solid: !!t.block && t.known && !/\|[bxn]|^(glass|ice|water)/.test(t.block) }; });
+    const stone = blocks.length, filled = r.ground !== undefined && fillCaves(r, blocks.map((b) => b.solid && !/_leaves$/.test(b.name)), stone);
+    if (filled) for (const [name, props] of [['stone', {}], ['deepslate', { axis: 'y' }]] as const) blocks.push({ ...translate(name, props), block: `${translate(name, props).block}||${originOf(name, props)}`, name, solid: true });
     const [w, h, l] = r.size, used = new Uint8Array(blocks.length + 1);
     for (let y = 0, i = 0; y < h; y++) for (let z = 0; z < l; z++) for (let x = 0; x < w; x++, i++) {
       if (!blocks[r.at[i]]?.block) continue;
@@ -233,7 +278,7 @@ export async function parseSchematic(file: Uint8Array): Promise<Schematic> {
       for (let k = 0; k < 3; k++) { if (p[k] < min[k]) min[k] = p[k]; if (p[k] > max[k]) max[k] = p[k]; }
     }
     blocks.forEach((b, i) => { if (used[i] && !b.known) unknown.add(b.name.replace('minecraft:', '')); });
-    return { ...r, blocks };
+    return { ...r, blocks, buried: (i: number) => filled && r.at[i] >= stone };
   });
   // Baupläne nur aus Displays oder Rüstungsständern brauchen trotzdem einen Platz; dort steht dann ein unsichtbarer Block.
   const alone = min[0] === Infinity ? parts.flatMap(({ entities = [], origin }) => entities.filter((e) => readEntity(e.data, [0, 0, 0])).map((e) => e.pos.map((p, i) => Math.floor(p + origin[i])))) : [];
@@ -245,22 +290,41 @@ export async function parseSchematic(file: Uint8Array): Promise<Schematic> {
   let total = 0;
   for (const { at, blocks } of parts) for (let i = 0; i < at.length; i++) if (blocks[at[i]]?.block) total++;
 
-  const cells: Cells = {}, hollow = total > HOLLOW_FROM;
-  let count = 0;
-  for (const { size: [w, h, l], origin, at, blocks } of parts) {
+  let cells: Cells = {};
+  const hollow = total > HOLLOW_FROM, tops = new Int32Array(size[0] * size[2]).fill(-1);
+  // Passt eine doppelte Schale nicht, reicht auch eine einfache.
+  for (const shell of hollow ? [2, 1] : [2]) {
+   let count = 0;
+   cells = {};
+   tops.fill(-1);
+   const full = parts.some(({ size: [w, h, l], origin, at, blocks }) => {
     const row = w, layer = w * l, solid = (i: number) => blocks[at[i]]?.solid;
     for (let y = 0, i = 0; y < h; y++) for (let z = 0; z < l; z++) for (let x = 0; x < w; x++, i++) {
       const b = blocks[at[i]]?.block;
       if (!b) continue;
       // Rundum verdeckt, auch die Nachbarn der Nachbarn: So bleibt eine doppelte Schale, und beim Abbauen entstehen keine Löcher.
-      if (hollow && x > 1 && z > 1 && y > 1 && x < w - 2 && z < l - 2 && y < h - 2 && [1, row, layer].every((d) => solid(i - d) && solid(i + d) && solid(i - 2 * d) && solid(i + 2 * d))) continue;
-      if (++count > MAX_CELLS) throw new Error(`Der Bau hat zu viele sichtbare Blöcke (mehr als ${MAX_CELLS.toLocaleString('de-DE')}). Bitte in Minecraft einen kleineren Ausschnitt speichern.`);
+      if (hollow && x >= shell && z >= shell && y >= shell && x < w - shell && z < l - shell && y < h - shell && solid(i - 1) && solid(i + 1) && solid(i - row) && solid(i + row) && solid(i - layer) && solid(i + layer)
+        && (shell < 2 || (solid(i - 2) && solid(i + 2) && solid(i - 2 * row) && solid(i + 2 * row) && solid(i - 2 * layer) && solid(i + 2 * layer)))) continue;
+      if (++count > MAX_CELLS) return true;
+      const top = (z + origin[2] - min[2]) * size[0] + x + origin[0] - min[0];
+      if (y + origin[1] - min[1] > tops[top]) tops[top] = y + origin[1] - min[1];
       cells[`${x + origin[0] + shift[0]},${y + origin[1] + shift[1]},${z + origin[2] + shift[2]}`] = b;
     }
+    return false;
+   });
+   if (!full) break;
+   if (!hollow || shell === 1) throw new Error(TOO_MANY);
   }
+  // Je Spalte zählt das Biom des obersten Blocks.
+  const life = parts.some((p) => p.biome) ? Array.from(tops, (y, i) => {
+    const at = [i % size[0] + min[0], y + min[1], Math.floor(i / size[0]) + min[2]];
+    for (const p of y < 0 ? [] : parts) { const q = at.map((v, k) => v - p.origin[k]); if (p.biome && q.every((v, k) => v >= 0 && v < p.size[k])) { const n = p.biome(q[0], q[1], q[2]); if (n) return n; } }
+    return null;
+  }) : null;
+  const biomes = life && makeBiomes(min[0] + shift[0], min[2] + shift[2], size[0], size[2], life);
   if (alone.length) cells['0,0,0'] = 'stone|n';
   const things: Thing[] = [], skipped: Record<string, number> = {};
-  for (const { origin, tiles = [], entities = [], old } of parts) {
+  for (const { origin, tiles = [], entities = [], old, buried, size: [w, , l] } of parts) {
     const local = (pos: number[]) => pos.map((p, i) => p + origin[i] + shift[i]) as Vec3;
     for (const { pos, data } of tiles) {
       const at = local(pos), key = at.join(), moved = /(^|:)(piston|moving_piston)$/i.test(String(data.id ?? data.Id)) ? stateOrigin(data.blockState) : null;
@@ -274,7 +338,7 @@ export async function parseSchematic(file: Uint8Array): Promise<Schematic> {
       if (thing) things.push(thing); else if (id && !QUIET.test(id)) skipped[id] = (skipped[id] ?? 0) + 1;
       if (depth < 8) for (const p of tags(data.Passengers)) visit({ ...p }, at, depth + 1);
     };
-    for (const { pos, data } of entities) { const at = local(pos); if (at.every((v) => Math.abs(v) < 2000)) visit(data, at, 0); }
+    for (const { pos, data } of entities) { if (buried((Math.floor(pos[1]) * l + Math.floor(pos[2])) * w + Math.floor(pos[0]))) continue; const at = local(pos); if (at.every((v) => Math.abs(v) < 2000)) visit(data, at, 0); }
   }
-  return { things, skipped, cells, size, count: total, unknown: [...unknown].sort(), hollow: hollow && Object.keys(cells).length < total };
+  return { things, skipped, biomes, cells, size, count: total, unknown: [...unknown].sort(), hollow: hollow && Object.keys(cells).length < total };
 }

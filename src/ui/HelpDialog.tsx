@@ -6,7 +6,7 @@ const STEPS: [string, string][] = [
   ['Skin laden', 'Skin-PNG auf das Fenster ziehen. Ist eine Figur ausgewählt, zieht sie ihn an, sonst entsteht eine neue.'],
   ['Pose wählen', 'Figur anklicken und rechts eine Pose wählen. Ein zweiter Klick auf ein Körperteil wählt nur dieses, dann mit dem Gizmo drehen.'],
   ['Items und Modelle dazustellen', 'Figur auswählen und Item-PNG auf das Fenster ziehen, dann liegt es in der Hand. Auch .bbmodel-Dateien gehen, unter „Hängt an“ kommen sie an Hand, Kopf oder Rücken.'],
-  ['Minecraft-Map laden', 'Eine .bp-, .schem-, .schematic- oder .litematic-Datei auf das Fenster ziehen. Die Figur steht danach mitten im Gelände. Mit Minecraft-Dateien erscheinen auch Schilder mit Schrift, Banner, Rahmen, Rüstungsständer und Displays.'],
+  ['Minecraft-Map laden', 'Eine .bp-, .schem-, .schematic- oder .litematic-Datei auf das Fenster ziehen. Oder unter „Hinzufügen“ > „Minecraft-Welt“ einen Bereich direkt aus einer Welt holen. Die Figur steht danach mitten im Gelände. Mit Minecraft-Dateien erscheinen auch Schilder mit Schrift, Banner, Rahmen, Rüstungsständer und Displays.'],
   ['Texturepack laden', 'Die ZIP-Datei auf das Fenster ziehen. Schematics, Items, Pflanzen und Partikel nehmen dann seine Bilder. Verwalten rechts unter „Texturen“.'],
   ['Landschaft bauen', 'Unter „Hinzufügen“ gibt es Blöcke, Pflanzen, Wasser, Wolken, Sonne, Lichtsäulen und 48 Effekte. Bei Blöcken eine Grundlage wählen, dann mit B in den Baumodus.'],
   ['Look und Hintergrund', 'Rechts unter „Umgebung“ Himmel, Verläufe und Formen wählen, unter „Look“ Stil, Linien, Nebel und Nebelwände.'],

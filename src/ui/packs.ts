@@ -6,6 +6,7 @@ import { blockDef, materialOf, originOfCell } from '../core/blocks';
 import { updateNode } from '../core/doc';
 import type { SceneNode } from '../core/nodes';
 import { openPack, packIdOf, packNameOf, packRef, type Pack } from '../core/pack';
+import { mainBiome, readLook, shaded, similarBiome, type BiomeLook, type BiomeTint } from '../core/biomes';
 import { BIOMES, packLook, type Tex, type Tint } from '../core/packBlocks';
 import { blankImage, overlayImage, tintImage, type PixelImage } from '../core/pixels';
 import { splitStrip } from '../core/sprites';
@@ -60,13 +61,29 @@ export class OpenPack {
 /** Farbe, mit der graue Gras-, Laub- oder Wasserbilder überzogen werden. */
 async function tintColor(packs: OpenPack[], t: Tint, biome: string): Promise<string> {
   if (t[0] === '#') return t;
+  if (biome.includes(':')) return gameTint(packs, t as BiomeTint, biome);
   const b = BIOMES[biome] ?? BIOMES.plains, [heat, wet] = b.climate;
   if (t === 'water') return b.water;
   const name = { grass: 'colormap/grass', leaves: 'colormap/foliage', dry: 'colormap/dry_foliage' }[t as 'grass' | 'leaves' | 'dry'], map = heat < 0 ? null : await top(packs, name);
   if (!map) return t === 'dry' ? '#a0764e' : b[t as 'grass' | 'leaves'];
+  return pick(map, heat, wet);
+}
+function pick(map: PixelImage, heat: number, wet: number): string {
   const x = Math.round((1 - heat) * (map.width - 1)), y = Math.round((1 - heat * wet) * (map.height - 1)), i = (y * map.width + x) * 4;
   return '#' + [...map.data.subarray(i, i + 3)].map((v) => v.toString(16).padStart(2, '0')).join('');
 }
+/** Farbe in einem Biom des Spiels oder eines Datenpakets. Ohne dessen Beschreibung gilt das ähnlichste eigene. */
+export async function gameTint(packs: OpenPack[], t: BiomeTint, name: string, own?: BiomeLook): Promise<string> {
+  const look = own ?? readLook(await packs.find((p) => p.pack.files.has(biomeFile(name)))?.pack.json(biomeFile(name)));
+  if (!look) return tintColor(packs, t, similarBiome(name));
+  if (t === 'water') return look.water ?? '#3f76e4';
+  const fixed = look[t], map = fixed ? null : await top(packs, { grass: 'colormap/grass', leaves: 'colormap/foliage', dry: 'colormap/dry_foliage' }[t]);
+  const hex = fixed ?? (map ? pick(map, look.temperature, look.downfall) : t === 'dry' ? '#a0764e' : BIOMES[similarBiome(name)][t]);
+  return t === 'grass' ? shaded(hex, look.shade) : hex;
+}
+const biomeFile = (name: string) => name.replace(':', '/worldgen/biome/') + '.json';
+/** Biom für alles, was nur eine Farbe für den ganzen Bau kennt. */
+export const biomeOf = (node: SceneNode) => (node.props.biome !== 'map' ? (node.props.biome as string) : node.biomes ? mainBiome(node.biomes) : 'plains');
 /** Das oberste Pack, das die Textur hat, liefert sie. */
 const top = async (packs: OpenPack[], texture: string) => (await packs.find((p) => p.has(texture))?.image(texture)) ?? null;
 export function faceOf(packs: OpenPack[], t: Tex, biome: string, made: Map<string, Promise<PixelImage | null>>): Promise<PixelImage | null> {

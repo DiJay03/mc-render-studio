@@ -4,7 +4,7 @@ import { readZip, unzip, type ZipEntry } from './zip';
 export interface Pack {
   description: string;
   textures: Map<string, ZipEntry>;
-  /** Blockstates, Modelle, Item-Beschreibungen, Schriften und Rüstungen aller Namensräume, z. B. „minecraft/models/block/stone.json“. */
+  /** Blockstates, Modelle, Item-Beschreibungen, Schriften, Rüstungen und Biome aller Namensräume, z. B. „minecraft/models/block/stone.json“. */
   files: Map<string, ZipEntry>;
   /** Hat die Textur eine Beschreibung ihrer Animation? Dann zählt nur das erste Bild. */
   animated: Set<string>;
@@ -38,6 +38,8 @@ export async function openPack(bytes: Uint8Array): Promise<Pack> {
   const overlays = isObj(info.overlays) && Array.isArray(info.overlays.entries) ? info.overlays.entries.filter(isObj) : [];
   const roots = [inner, ...overlays.filter((o) => { const r = rangeOf(o); return typeof o.directory === 'string' && r && newest >= r[0] && newest <= r[1]; }).map((o) => `${inner}${o.directory}/`)];
   const textures = new Map<string, ZipEntry>(), data = new Map<string, ZipEntry>(), animated = new Set<string>();
+  // Farben der Biome stehen bei den Spieldaten, nicht bei den Texturen.
+  for (const n of names) if (n.startsWith(`${inner}data/`) && /^[^/]+\/worldgen\/biome\/.+\.json$/.test(n.slice(inner.length + 5))) data.set(n.slice(inner.length + 5), files.get(n)!);
   for (const root of roots) {
     const base = `${root}assets/minecraft/textures/`, assets = `${root}assets/`;
     for (const n of names) {

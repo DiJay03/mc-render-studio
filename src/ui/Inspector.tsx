@@ -86,7 +86,7 @@ function NodeInspector({ node, locked, count }: { node: SceneNode; locked: boole
   const fields = shown.length > 0 && !bone && ['', 'Ringe der Sonne', 'Leuchten', 'Schatten'].map((topic) => { const list = shown.filter((f) => topicOf(node.type, f.key) === topic); return list.length > 0 && (
     <Section key={topic} title={topic || def.label}>
       {list.map((f) => (
-        <FieldRow key={f.key} field={f} value={node.props[f.key]} disabled={locked} onChange={(v) => change(f, v)}>
+        <FieldRow key={f.key} field={f.key === 'biome' && f.kind === 'choice' && !node.biomes ? { ...f, options: f.options.filter((o) => o.value !== 'map') } : f} value={node.props[f.key]} disabled={locked} onChange={(v) => change(f, v)}>
           {f.kind === 'pack' && <PackChoice node={node} disabled={locked} />}
           {f.kind === 'asset' && (f.key === 'image' && node.type !== 'item' ? <ImageChoice node={node} disabled={locked} /> : f.key === 'image' ? <ItemPicker node={node} disabled={locked} /> : f.key === 'glowSkin' ? <GlowPicker node={node} disabled={locked} /> : <SkinPicker node={node} disabled={locked} />)}
         </FieldRow>

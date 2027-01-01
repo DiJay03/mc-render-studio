@@ -9,7 +9,7 @@ import { useStore } from '../core/store';
 import { blockIcon, importBlock } from './blocks';
 import { Row } from './FieldRow';
 import { chooseBlock } from './fromPack';
-import { useBlockIcons } from './packs';
+import { biomeOf, useBlockIcons } from './packs';
 import { useGame } from './game';
 import { Section } from './Section';
 
@@ -24,14 +24,14 @@ export function BuildPanel({ node, locked }: { node: SceneNode; locked: boolean 
   const file = useRef<HTMLInputElement>(null);
   const { apply, set } = useStore.getState();
   const change = (patch: Partial<typeof build>) => set({ build: { ...build, ...patch } });
-  const fill = (cells: Cells) => apply((d) => updateNode(d, node.id, { cells, things: undefined }));
+  const fill = (cells: Cells) => apply((d) => updateNode(d, node.id, { cells, things: undefined, biomes: undefined }));
   // Blöcke mit eigenem Namen im Spiel, die schon benutzt werden, stehen ebenfalls in der Palette.
   const extra = useMemo(() => {
     const seen = new Map<string, string>();
     for (const c of [build.block, ...new Set(Object.values(node.cells!))]) { const o = c.split('|')[2]; if (o) { const id = o.replace(/\[.*/, ''); if (!seen.has(id) && !Object.keys(BLOCKS).some((b) => guessOrigin(b) === id)) seen.set(id, c); } }
     return [...seen.values()].slice(0, 60);
   }, [node.cells, build.block]);
-  const icons = useBlockIcons((node.props.pack as string) || (node.props.models === 'game' ? gameRef : ''), node.props.biome as string, [...Object.keys(BLOCKS), ...extra]);
+  const icons = useBlockIcons((node.props.pack as string) || (node.props.models === 'game' ? gameRef : ''), biomeOf(node), [...Object.keys(BLOCKS), ...extra]);
   const own = Object.entries(assets).filter(([, a]) => a.kind === 'block');
   const pick = (block: string, label: string, src: string) => (
     <button key={block} title={label} aria-label={label} aria-pressed={build.block === block} disabled={locked} onClick={() => { change({ block, mode: build.mode === 'remove' ? 'add' : build.mode }); if (!building) set({ building: node.id }); }}>

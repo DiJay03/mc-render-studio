@@ -20,9 +20,9 @@ export function readZip(bytes: Uint8Array): Map<string, ZipEntry> {
   return out;
 }
 
-export async function unzip(bytes: Uint8Array, e: ZipEntry): Promise<Uint8Array> {
+export async function unzip(bytes: Uint8Array, e: ZipEntry, max = MAX_FILE): Promise<Uint8Array> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), broken = () => new Error('Eine Datei im Pack ist beschädigt.');
-  if (e.at + 30 > bytes.length || view.getUint32(e.at, true) !== 0x04034b50 || e.size > MAX_FILE) throw broken();
+  if (e.at + 30 > bytes.length || view.getUint32(e.at, true) !== 0x04034b50 || e.size > max) throw broken();
   const from = e.at + 30 + view.getUint16(e.at + 26, true) + view.getUint16(e.at + 28, true), data = bytes.subarray(from, from + e.packed);
   if (e.method === 0) return data;
   if (e.method !== 8) throw broken();
