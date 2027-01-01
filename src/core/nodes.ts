@@ -5,6 +5,7 @@
 import type { Cells } from './blocks';
 import type { Thing } from './things';
 import type { Biomes } from './biomes';
+import type { Mob } from './mobs';
 import { EFFECTS, effectOf, isSolid, type EffectKind } from './effects';
 import { ARMOR_FIELDS } from './armor';
 import { FACE_FIELDS } from './face';
@@ -45,6 +46,10 @@ export interface SceneNode {
   things?: Thing[];
   /** Nur bei Blöcken aus Maps, die ihre Biome mitbringen */
   biomes?: Biomes;
+  /** Nur bei type 'model': ein Tier aus Minecraft. `parts` sind die Teile beim letzten Aufbau. */
+  mob?: { look: Mob; pack: string; parts: string[] };
+  /** Teil eines Tieres: Kennung und Grundhaltung, zu der „Zurücksetzen“ führt. */
+  rig?: { key: string; rest: [Vec3, Vec3, Vec3] };
 }
 
 export type Field = {

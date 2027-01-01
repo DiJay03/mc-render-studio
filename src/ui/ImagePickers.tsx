@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { SceneNode } from '../core/nodes';
 import { effectOf } from '../core/effects';
-import { packNameOf, packIdOf } from '../core/pack';
+import { NO_PACK, packNameOf, packIdOf } from '../core/pack';
 import { spriteFrames, type Sprite } from '../core/sprites';
 import type { PixelImage } from '../core/pixels';
 import { useStore } from '../core/store';
@@ -44,11 +44,12 @@ export function ImageChoice({ node, disabled }: { node: SceneNode; disabled: boo
 }
 
 export function PackChoice({ node, disabled, prop = 'pack' }: { node: SceneNode; disabled: boolean; prop?: string }) {
-  const { list } = usePacks(), value = node.props[prop] as string, known = !value || list.some((e) => e.id === packIdOf(value));
+  const { list, standard } = usePacks(), value = node.props[prop] as string, known = !value || value === NO_PACK || list.some((e) => e.id === packIdOf(value));
   return (
     <div className="picker">
-      <select aria-label="Texturepack" value={known && value ? list.find((e) => e.id === packIdOf(value))!.ref : value} disabled={disabled} onChange={(e) => useStore.getState().setProp(node.id, prop, e.target.value)}>
-        <option value="">Eingebaute Texturen</option>
+      <select aria-label="Texturepack" value={list.find((e) => e.id === packIdOf(value))?.ref ?? value} disabled={disabled} onChange={(e) => useStore.getState().setProp(node.id, prop, e.target.value)}>
+        {standard ? <option value="">Standard ({packNameOf(standard)})</option> : <option value="">Eingebaute Texturen</option>}
+        {(standard || value === NO_PACK) && <option value={NO_PACK}>Ohne Texturepack</option>}
         {list.map((e) => <option key={e.id} value={e.ref}>{e.name}</option>)}
         {!known && <option value={value}>{packNameOf(value)} (fehlt)</option>}
       </select>

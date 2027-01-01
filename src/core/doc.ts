@@ -207,7 +207,8 @@ export function duplicateNodes(doc: Doc, ids: string[]): { doc: Doc; copies: str
     const map = new Map(flatten(doc, [id]).map((old) => [old, newId()]));
     const nodes = { ...doc.nodes };
     for (const [old, fresh] of map) {
-      const src = doc.nodes[old];
+      // Die Kopie eines einzelnen Tierteils ist kein Teil des Tieres mehr.
+      const { rig, ...plain } = doc.nodes[old], src = { ...plain, ...(rig && !doc.nodes[id].rig && { rig }) };
       nodes[fresh] = {
         ...src, id: fresh, props: { ...src.props },
         parent: old === id ? src.parent : map.get(src.parent!)!,
@@ -227,7 +228,7 @@ export function duplicateNodes(doc: Doc, ids: string[]): { doc: Doc; copies: str
 
 /** Hängt Knoten um, ohne dass sie sich in der Szene bewegen. `before: null` = ans Ende. */
 export function moveNodes(doc: Doc, ids: string[], parent: string | null, before: string | null = null): Doc {
-  const moving = detachable(doc, ids);
+  const moving = detachable(doc, ids).filter((id) => !doc.nodes[id].rig);
   if (!moving.length || (parent && moving.some((id) => isInside(doc, parent, id)))) return doc;
   const target = childIds(doc, parent);
   let at = before ? target.indexOf(before) : -1;
@@ -248,7 +249,7 @@ export function moveNodes(doc: Doc, ids: string[], parent: string | null, before
 }
 
 export function groupNodes(doc: Doc, ids: string[]): { doc: Doc; group: string | null } {
-  const members = detachable(doc, ids);
+  const members = detachable(doc, ids).filter((id) => !doc.nodes[id].rig);
   if (!members.length) return { doc, group: null };
   const first = doc.nodes[members[0]];
   const parent = members.every((id) => doc.nodes[id].parent === first.parent) ? first.parent : null;

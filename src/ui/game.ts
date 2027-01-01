@@ -13,7 +13,7 @@ import { blockExtras, drawThing, skinAsset, type BlockThing, type Drawn, type Th
 import { loadItem } from './items';
 import { contentChanged } from '../render/stage';
 import { blendTints, isBiomeTint, type Biomes, type BiomeTint } from '../core/biomes';
-import { faceOf, gameTint, OpenPack, packStore, usePack, sharePack } from './packs';
+import { faceOf, gameTint, loadPackList, OpenPack, packStore, sharePack, usePackList } from './packs';
 
 /** Modelle und Texturen aus der eigenen Minecraft-Installation. Sie bleiben auf diesem Rechner und landen in keinem Projekt. */
 export interface Installed { id: number; version: string; place: string; at: number }
@@ -149,13 +149,13 @@ function glyph(char: string): PixelImage | null {
   glyphs.set(char, g ?? null);
   return g ?? null;
 }
-const stacks = new WeakMap<OpenPack, Map<OpenPack | null, Stack>>();
-function stackOf(game: OpenPack, pack: OpenPack | null): Stack {
-  const own = stacks.get(game) ?? new Map<OpenPack | null, Stack>();
+const stacks = new WeakMap<OpenPack, { packs: OpenPack[]; stack: Stack }[]>();
+function stackOf(game: OpenPack, packs: OpenPack[]): Stack {
+  const own = stacks.get(game) ?? [];
   stacks.set(game, own);
-  let s = own.get(pack);
-  if (!s) own.set(pack, (s = new Stack(pack ? [pack, game] : [game], game)));
-  return s;
+  let s = own.find((o) => o.packs.length === packs.length && o.packs.every((p, i) => p === packs[i]));
+  if (!s) own.push((s = { packs, stack: new Stack([...packs, game], game) }));
+  return s.stack;
 }
 const FLUID = { water: 'water' as const, lava: undefined };
 const WATERY = /(^|[[,])waterlogged=true|^(water|kelp|kelp_plant|seagrass|tall_seagrass|bubble_column)(\[|$)/;
@@ -182,7 +182,7 @@ async function gameImages(stack: Stack, biome: string, origins: string[], biomes
 
 /** Modelle und Bilder für alle Blockarten eines Baus; leer, solange Minecraft nicht geladen ist. */
 export function useGameImages(on: boolean, ref: string, biome: string, cells: string[], biomes?: Biomes): GameImages {
-  const game = useGame((s) => s.game), pack = usePack(ref), stack = on && game && (!ref || pack !== undefined) ? stackOf(game, pack ?? null) : null;
+  const game = useGame((s) => s.game), packs = usePackList(ref), stack = on && game && packs ? stackOf(game, packs) : null;
   const key = useMemo(() => cells.join('\n'), [cells]), [state, set] = useState<{ stack: Stack | null; images: GameImages }>({ stack: null, images: NO_GAME });
   useEffect(() => {
     if (!stack) return;
@@ -196,16 +196,16 @@ export interface Decor { blocks: Record<string, Panel[]>; loose: Drawn[] }
 const NO_DECOR: Decor = { blocks: {}, loose: [] };
 /** Zusatzdaten und Entities eines Baus als Flächen. */
 export function useDecor(ref: string, biome: string, cells: Cells, things: Thing[] | undefined, real: GameImages, entities: boolean): Decor {
-  const game = useGame((s) => s.game), pack = usePack(ref), assets = useStore((s) => s.doc.assets), on = real !== NO_GAME && !!things?.length;
+  const game = useGame((s) => s.game), packs = usePackList(ref), assets = useStore((s) => s.doc.assets), on = real !== NO_GAME && !!things?.length;
   const heads = useMemo(() => Object.keys(assets).filter((k) => k.startsWith('head-')).join(), [assets]);
   // Wer weiterbaut, soll nicht jedes Mal alles neu zeichnen: Es zählt nur, was an den Stellen mit Zusatzdaten steht.
   const placed = useMemo(() => (on ? things! : []).filter((t): t is BlockThing => t.kind === 'block').flatMap((t) => { const origin = originOfCell(cells[t.at.join()] ?? ''); return origin && parseOrigin(origin)[0] === t.id ? [[t, origin] as const] : []; }), [on, things, cells]);
   const key = useMemo(() => placed.map(([t, o]) => `${t.at.join()} ${o}`).join('\n'), [placed]), [state, set] = useState<{ things?: Thing[]; decor: Decor }>({ decor: NO_DECOR }), shown = useRef<Thing[] | undefined>(undefined);
   useEffect(() => {
-    if (!on || !game) return;
+    if (!on || !game || !packs) return;
     let alive = true;
     void (async () => {
-      const stack = stackOf(game, pack ?? null), env = stack.env(biome), decor: Decor = { blocks: {}, loose: [] };
+      const stack = stackOf(game, packs), env = stack.env(biome), decor: Decor = { blocks: {}, loose: [] };
       // Beschädigte Daten kosten nur das eine Teil, nicht die ganze Map.
       const safe = async <T,>(what: string, work: () => Promise<T>) => { try { return await work(); } catch (e) { console.warn(`${what} ist nicht lesbar`, e); return null; } };
       // Alles auf einmal anstoßen: Dateien werden dann nebeneinander entpackt statt eine je Bild.
@@ -223,7 +223,7 @@ export function useDecor(ref: string, biome: string, cells: Cells, things: Thing
       show(mobs ? { ...decor, loose: [...decor.loose, ...await draw(loose.filter((t) => t.kind === 'mob'))] } : decor);
     })();
     return () => { alive = false; };
-  }, [on, game, pack, biome, things, entities, key, heads]);
+  }, [on, game, packs, biome, things, entities, key, heads]);
   return on && state.things === things ? state.decor : NO_DECOR;
 }
 /** Alle Flächen, die zu Blöcken gehören, an ihrem Platz. */
@@ -240,10 +240,15 @@ export function blockPanelsAt(cells: Cells, real: GameImages, decor: Decor): Pan
   }
   return out;
 }
+/** Zugang zu Körperformen und Bildern der Tiere; null, solange kein passendes Minecraft geladen ist. */
+export async function mobEnv(ref: string): Promise<Env | null> {
+  const { game } = useGame.getState();
+  return game?.pack.code ? stackOf(game, await loadPackList(ref)).env('plains') : null;
+}
 /** Welche dieser Blöcke auch das Spiel nicht kennt. */
 export async function unknownToGame(names: string[]): Promise<string[]> {
   const { game } = useGame.getState();
   if (!game) return names;
-  const { book } = stackOf(game, null), known = await Promise.all(names.map((n) => book.knows(n.replace('/', ':'))));
+  const { book } = stackOf(game, []), known = await Promise.all(names.map((n) => book.knows(n.replace('/', ':'))));
   return names.filter((_, i) => !known[i]);
 }

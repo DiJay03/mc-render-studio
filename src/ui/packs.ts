@@ -5,7 +5,7 @@ import type { PackImages } from '../core/blocks';
 import { blockDef, materialOf, originOfCell } from '../core/blocks';
 import { updateNode } from '../core/doc';
 import type { SceneNode } from '../core/nodes';
-import { openPack, packIdOf, packNameOf, packRef, type Pack } from '../core/pack';
+import { NO_PACK, openPack, packIdOf, packNameOf, packRef, type Pack } from '../core/pack';
 import { mainBiome, readLook, shaded, similarBiome, type BiomeLook, type BiomeTint } from '../core/biomes';
 import { BIOMES, packLook, type Tex, type Tint } from '../core/packBlocks';
 import { blankImage, overlayImage, tintImage, type PixelImage } from '../core/pixels';
@@ -16,10 +16,13 @@ import { contentChanged } from '../render/stage';
 /** Bibliothek der hochgeladenen Texturepacks. Sie bleibt auf diesem Rechner (IndexedDB) und gilt für alle Projekte. */
 interface Stored { id: string; name: string; at: number; bytes: Blob }
 export interface PackEntry { ref: string; id: string; name: string; description: string; icon: string; textures: number }
-interface PackState { list: PackEntry[]; active: string; ready: boolean; busy: boolean }
-const ACTIVE = 'mc-render-studio.pack', MAX_BYTES = 700e6;
+interface PackState { list: PackEntry[]; active: string; /** Das Pack, das immer gilt, wenn nichts anderes gewählt ist */ standard: string; ready: boolean; busy: boolean }
+const ACTIVE = 'mc-render-studio.pack', STANDARD = 'mc-render-studio.pack.standard', MAX_BYTES = 700e6;
 const kept = (key: string) => { try { return localStorage.getItem(key) ?? ''; } catch { return ''; } };
-export const usePacks = create<PackState>()(() => ({ list: [], active: '', ready: false, busy: false }));
+export const usePacks = create<PackState>()(() => ({ list: [], active: '', standard: '', ready: false, busy: false }));
+const keep = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* gilt dann nur bis zum Beenden */ } };
+/** Welches Pack ein Verweis meint: ohne Angabe das Standard-Pack. '' = keins. */
+export const resolvePack = (ref: string, standard = usePacks.getState().standard) => (ref === NO_PACK ? '' : ref || standard);
 
 const wait = <T,>(r: IDBRequest<T>) => new Promise<T>((resolve, reject) => { r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
 let opened: Promise<IDBDatabase> | null = null;
@@ -112,7 +115,8 @@ export function loadPack(ref: string): Promise<OpenPack | null> {
   return p;
 }
 /** Geöffnetes Pack; undefined, solange es lädt, null, wenn es fehlt. */
-export function usePack(ref: string): OpenPack | null | undefined {
+export function usePack(given: string): OpenPack | null | undefined {
+  const ref = resolvePack(given, usePacks((s) => s.standard));
   const [state, set] = useState<{ ref: string; pack: OpenPack | null }>();
   // Wird ein fehlendes Pack nachgeladen, soll es sofort erscheinen.
   const known = usePacks((s) => s.ready && s.list.some((e) => e.id === packIdOf(ref)));
@@ -124,6 +128,15 @@ export function usePack(ref: string): OpenPack | null | undefined {
   }, [ref, known]);
   return !ref ? null : state?.ref === ref ? state.pack : undefined;
 }
+
+const NO_PACKS: OpenPack[] = [];
+/** Alle Packs, die für einen Verweis gelten, das oberste zuerst. Was ihm fehlt, kommt aus dem Standard-Pack. undefined = lädt noch. */
+export function usePackList(ref: string): OpenPack[] | undefined {
+  const top = usePack(ref), base = usePack(ref === NO_PACK ? NO_PACK : '');
+  return useMemo(() => (top === undefined || base === undefined ? undefined : top || base ? [...new Set([top, base])].filter((p) => p !== null) : NO_PACKS), [top, base]);
+}
+export const loadPackList = async (ref: string): Promise<OpenPack[]> =>
+  (await Promise.all([...new Set([resolvePack(ref), ref === NO_PACK ? '' : resolvePack('')])].filter(Boolean).map((r) => loadPack(r).catch(() => null)))).filter((p) => p !== null);
 
 export function toDataUrl(image: PixelImage): string {
   const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
@@ -140,8 +153,8 @@ export async function startPacks() {
   try {
     const all = await wait<Stored[]>((await packStore('readonly')).getAll()), list: PackEntry[] = [];
     for (const e of all.filter((x) => x.id !== 'game').sort((a, b) => a.at - b.at)) await describe(e).then((d) => list.push(d), (error) => console.warn(`Texturepack „${e.name}“ ist nicht lesbar`, error));
-    const active = kept(ACTIVE);
-    usePacks.setState((s) => ({ ready: true, list: [...list.filter((e) => !s.list.some((x) => x.id === e.id)), ...s.list], active: s.active || (list.some((e) => e.ref === active) ? active : '') }));
+    const standard = list.find((e) => e.ref === kept(STANDARD))?.ref ?? '', active = standard || kept(ACTIVE);
+    usePacks.setState((s) => ({ ready: true, standard: s.standard || standard, list: [...list.filter((e) => !s.list.some((x) => x.id === e.id)), ...s.list], active: s.active || (list.some((e) => e.ref === active) ? active : '') }));
   } catch (e) {
     console.warn('Texturepacks nicht verfügbar', e);
     usePacks.setState({ ready: true });
@@ -149,8 +162,16 @@ export async function startPacks() {
 }
 /** Das aktive Pack gilt für alles, was neu dazukommt. */
 export function activatePack(ref: string) {
-  try { localStorage.setItem(ACTIVE, ref); } catch { /* gilt dann nur bis zum Beenden */ }
-  usePacks.setState({ active: ref });
+  // Ist ein Standard festgelegt, gilt er, sobald kein anderes Pack mehr gewählt ist.
+  const active = ref || usePacks.getState().standard;
+  keep(ACTIVE, active);
+  usePacks.setState({ active });
+}
+/** Legt das Pack fest, das nach jedem Start aktiv ist und überall gilt, wo kein anderes gewählt wurde. '' = keins. */
+export function setStandardPack(ref: string) {
+  keep(STANDARD, ref);
+  usePacks.setState({ standard: ref });
+  if (ref) activatePack(ref);
 }
 
 export const isPackFile = (file: File) => /\.zip$/i.test(file.name);
@@ -183,6 +204,7 @@ export async function removePack(entry: PackEntry) {
   await packStore('readwrite').then((s) => wait(s.delete(entry.id)));
   openPacks.delete(entry.id);
   usePacks.setState((s) => ({ list: s.list.filter((e) => e.id !== entry.id) }));
+  if (usePacks.getState().standard === entry.ref) setStandardPack('');
   if (usePacks.getState().active === entry.ref) activatePack('');
 }
 /** Alle Bauten des Projekts bekommen dieses Pack. */
@@ -193,32 +215,33 @@ export function useMissingPacks(): string[] {
   const nodes = useStore((s) => s.doc.nodes), { list, ready } = usePacks();
   return useMemo(() => {
     const used = new Set(Object.values(nodes).flatMap((n) => (n.type === 'blocks' && n.props.pack ? [n.props.pack as string] : n.type === 'character' && n.props.armorPack && wearsArmor(n.props) ? [n.props.armorPack as string] : [])));
-    return ready ? [...used].filter((r) => !list.some((e) => e.id === packIdOf(r))).map(packNameOf) : [];
+    return ready ? [...used].filter((r) => r !== NO_PACK && !list.some((e) => e.id === packIdOf(r))).map(packNameOf) : [];
   }, [nodes, list, ready]);
 }
 
 const NONE: Record<string, PackImages> = {};
 /** Bilder für alle Blockarten eines Baus, nach Namen im Spiel. */
 export function useBlockImages(ref: string, biome: string, cells: string[]): Record<string, PackImages> {
-  const pack = usePack(ref), key = cells.join();
-  const [state, set] = useState<{ ref: string; images: Record<string, PackImages> }>({ ref: '', images: NONE });
+  const packs = usePackList(ref), key = cells.join();
+  const [state, set] = useState<{ packs: OpenPack[]; images: Record<string, PackImages> }>({ packs: NO_PACKS, images: NONE });
   useEffect(() => {
-    if (!pack) return;
+    if (!packs?.length) return;
     let alive = true;
     void (async () => {
       const images: Record<string, PackImages> = {};
       await Promise.all(cells.map(async (cell) => {
         const origin = originOfCell(cell);
         if (!origin || images[origin]) return;
-        const look = packLook(origin, pack.has, blockDef(materialOf(cell))?.kind === 'glow');
-        const faces = look && (await Promise.all(look.faces.map((f) => pack.face(f, biome))));
-        if (faces?.every(Boolean)) images[origin] = { look: look!, images: faces.map((f) => [f!]) };
+        for (const pack of packs) {
+          const look = packLook(origin, pack.has, blockDef(materialOf(cell))?.kind === 'glow'), faces = look && (await Promise.all(look.faces.map((f) => pack.face(f, biome))));
+          if (faces?.every(Boolean)) { images[origin] = { look: look!, images: faces.map((f) => [f!]) }; break; }
+        }
       }));
-      if (alive) { set({ ref, images }); contentChanged(); }
+      if (alive) { set({ packs, images }); contentChanged(); }
     })();
     return () => { alive = false; };
-  }, [pack, biome, key]);
-  return ref && state.ref === ref && pack ? state.images : NONE;
+  }, [packs, biome, key]);
+  return packs?.length && state.packs === packs ? state.images : NONE;
 }
 
 /** Seitenbilder für die Blockauswahl; ohne Pack bleibt die Liste leer. */

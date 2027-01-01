@@ -1,5 +1,6 @@
 import { DIRECTIONS } from './bbmodel';
 import { blockDef, cellAt, cellKey, isShape, materialOf, MAX_CELLS, type Cells } from './blocks';
+import { isPackRef } from './pack';
 import { isOrigin } from './packBlocks';
 import { checkBiomes } from './biomes';
 import { readThings, skinAsset, skinsOf } from './things';
@@ -76,6 +77,14 @@ function readCube(v: unknown, assets: Record<string, Asset>): CubeData {
   return { min: v.min as Vec3, max: v.max as Vec3, faces };
 }
 
+const isVec = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+/** Ist die Beschreibung unbrauchbar, bleibt das Tier ein gewöhnliches Modell. */
+function readMob(v: unknown): Pick<SceneNode, 'mob'> {
+  const [look] = isObj(v) ? readThings([v.look]) : [];
+  return isObj(v) && look?.kind === 'mob' && typeof look.id === 'string' ? { mob: { look, pack: isPackRef(v.pack) ? v.pack : '', parts: Array.isArray(v.parts) ? v.parts.filter((p) => typeof p === 'string') : [] } } : {};
+}
+const readRig = (v: unknown): Pick<SceneNode, 'rig'> => (isObj(v) && typeof v.key === 'string' && Array.isArray(v.rest) && v.rest.length === 3 && v.rest.every(isVec) ? { rig: { key: v.key, rest: v.rest as [Vec3, Vec3, Vec3] } } : {});
+
 /** Jede Figur braucht genau ihre sechs Körperteile an der richtigen Stelle. */
 function checkCharacters(nodes: Record<string, SceneNode>) {
   const seen = new Set<string>();
@@ -130,6 +139,7 @@ export function parseProject(text: string): Doc {
       props: Object.fromEntries(def.fields.map((f) => [f.key, readProp(f, props[f.key], assets)])),
       ...(type === 'blocks' && { cells: readCells(raw.cells, assets), ...(Array.isArray(raw.things) && raw.things.length && { things: readThings(raw.things) }), ...(raw.biomes !== undefined && { biomes: checkBiomes(raw.biomes) ?? undefined }) }),
       ...(type === 'cube' && { cube: readCube(raw.cube, assets) }),
+      ...(type === 'model' && readMob(raw.mob)), ...((type === 'cube' || type === 'group') && readRig(raw.rig)),
     };
     nodes[id].children = (Array.isArray(raw.children) ? raw.children : []).map((c) => visit(c, id));
     return id;

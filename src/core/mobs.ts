@@ -1,5 +1,5 @@
 import { blockPanels, itemPanels, type Item } from './gameItems';
-import { copyPart, findPart, follow, layerPanels, type Layer, type Part, type State } from './mobModels';
+import { copyPart, findPart, follow, layerPanels, swing, type Layer, type Part, type State } from './mobModels';
 import { restPose } from './mobRest';
 import type { Nbt, NbtObject } from './nbt';
 import type { Vec3 } from './nodes';
@@ -224,6 +224,8 @@ async function lookOf(env: Env, t: Mob): Promise<Look> {
     case 'trident': tex = ['trident/trident', 'trident']; break;
     case 'cushion': tex = [`cushion/${v.color}_cushion`]; break;
   }
+  if (v.walk) { state.walkAnimationSpeed = Number(v.walk); state.walkAnimationPos = Number(v.step ?? 0); }
+  if (v.time) state.ageInTicks = Number(v.time);
   if (/minecart$/.test(id)) { keys = [`${id}#main`, 'minecart#main']; tex = ['minecart/minecart', 'minecart']; model = ['MinecartModel']; }
   return { body: { keys: keys.filter(Boolean), tex: kid(tex), lit, sheer, hide }, over, model, state, scale, old: OLD_SCALE[id] };
 }
@@ -256,16 +258,34 @@ function stand(t: Mob, scale: number): Pose {
   return /minecart$/.test(t.id) ? flip(at.move(0, 0.375, 0).y(180 - t.yaw)) : flip(at.y(180 - t.yaw)).scale(scale).move(0, -1.501, 0);
 }
 
+/** Eine Schicht des Körpers: Haut, Fell, Kleidung, leuchtende Augen … */
+export interface Shape { name: string; layer: Layer; image: PixelImage; grow: number; only?: RegExp; lit?: boolean; sheer?: boolean }
+/** Was an einem Körperteil hängt und keine eigene Form hat: Blöcke und Items. */
+export interface Solid { name: string; part: string | null; panels: Panel[]; pose: Pose }
+export interface MobPieces { root: Pose; body: Part; shapes: Shape[]; solids: Solid[] }
+const NO_BODY: Part = { at: [0, 0, 0], rot: [0, 0, 0], scale: [1, 1, 1], cubes: [], kids: {} };
+
 export async function mobPanels(env: Env, t: Mob): Promise<Panel[]> {
-  const models = env.mobs;
-  if (t.id === 'tnt') return place(await blockPanels(env, ...parseOrigin(t.block ?? 'tnt')), new Pose().move(...t.at).move(-0.5, 0, -0.5));
-  if (!models) return [];
-  const look = await lookOf(env, t), out: Panel[] = [], find = async (keys: string[]): Promise<[string, Layer] | null> => { for (const k of keys) { const l = await models.layer(k); if (l) return [k, l]; } return null; };
+  const pieces = await mobPieces(env, t);
+  if (!pieces) return [];
+  return [
+    ...pieces.shapes.flatMap((s) => layerPanels(s.layer, s.image, pieces.root, s).map((q) => ({ ...q, ...(s.lit && { lit: true }), ...(s.sheer && { sheer: true }) }))),
+    ...pieces.solids.flatMap((s) => place(s.panels, s.pose)),
+  ];
+}
+/** Alle Teile eines Wesens, schon in seiner Haltung. null = diese Minecraft-Version hat es nicht. */
+export async function mobPieces(env: Env, t: Mob): Promise<MobPieces | null> {
+  const models = env.mobs, shapes: Shape[] = [], solids: Solid[] = [], solid = (name: string, part: string | null, panels: Panel[], pose: Pose) => { if (panels.length) solids.push({ name, part, panels, pose }); };
+  if (t.id === 'tnt') { solid('block', null, await blockPanels(env, ...parseOrigin(t.block ?? 'tnt')), new Pose().move(...t.at).move(-0.5, 0, -0.5)); return { root: new Pose().move(...t.at), body: NO_BODY, shapes, solids }; }
+  if (!models) return null;
+  const look = await lookOf(env, t), find = async (keys: string[]): Promise<[string, Layer] | null> => { for (const k of keys) { const l = await models.layer(k); if (l) return [k, l]; } return null; };
   const face = async (tex: string[], tint?: string) => { const f = tex.find(env.has); return f ? env.face({ tex: f, ...(tint && { tint: tint as `#${string}` }) }) : null; };
-  const main = await find(look.body.keys), skin = t.id === 'mannequin' && t.skin ? await env.skin(t.skin) : null, image = skin ?? (await face(look.body.tex, look.body.tint));
-  if (!main || !image) return [];
+  const main = await find(look.body.keys), skin = t.id === 'mannequin' && t.skin ? await env.skin(t.skin) : null;
+  // Ein neueres Texturepack hat eigene Bilder für Jungtiere, zu denen ältere Versionen keine Form haben.
+  const grown = !!main && t.baby && !/_baby#|_small#/.test(main[0]), aged = (tex: string[]) => (grown ? tex.filter((n) => !/_baby$/.test(n)) : tex), image = skin ?? (await face(aged(look.body.tex), look.body.tint));
+  if (!main || !image) return null;
   const [key, layer] = main, model = look.model.find(models.hasModel), posed = model ? await models.pose(key, model, look.state) : null, body = posed ?? copyPart(layer.root);
-  if (!posed) restPose(t.id, body, t.v ?? {}, /_baby#/.test(key));
+  if (!posed) { restPose(t.id, body, t.v ?? {}, /_baby#/.test(key)); if (t.v?.walk) swing(body, Number(t.v.walk), Number(t.v.step ?? 0)); }
   // Das Spiel hebt die Arme, sobald ein Block darin liegt.
   if (t.id === 'enderman' && t.block) turn(body, /_arm$/, (p, n) => { p.rot = [-0.5, 0, n === 'right_arm' ? 0.05 : -0.05]; });
   const small = t.baby && !/_baby#|_small#/.test(key), fitted = models.named || layer.root.scale[0] !== 1 || layer.root.at[1] !== 0;
@@ -276,53 +296,53 @@ export async function mobPanels(env: Env, t: Mob): Promise<Panel[]> {
   const ofAge = (keys: string[]) => (/_baby#/.test(key) ? keys.filter((k) => /_baby/.test(k)) : keys);
   const own = models.named || !look.body.hide ? body : hidden(body, look.body.hide);
   const dress = (l: Layer): Layer => ({ ...l, root: follow(l.root, layer.root, body) }), count = { n: 0 };
-  const wear = (l: Layer, images: PixelImage[], more: { only?: RegExp; lit?: boolean; sheer?: boolean } = {}) => { for (const i of images) out.push(...layerPanels(l, i, root, { grow: ++count.n * 0.015, only: more.only }).map((q) => ({ ...q, ...(more.lit && { lit: true }), ...(more.sheer && { sheer: true }) }))); };
-  out.push(...layerPanels({ ...layer, root: own }, image, root).map((q) => ({ ...q, ...(look.body.lit && { lit: true }), ...(look.body.sheer && { sheer: true }) })));
+  const wear = (name: string, l: Layer, images: PixelImage[], { only, lit, sheer }: { only?: RegExp; lit?: boolean; sheer?: boolean } = {}) => { for (const [n, i] of images.entries()) shapes.push({ name: n ? `${name}${n}` : name, layer: l, image: i, grow: ++count.n * 0.015, only, lit, sheer }); };
+  shapes.push({ name: 'skin', layer: { ...layer, root: own }, image, grow: 0, lit: look.body.lit, sheer: look.body.sheer });
   for (const c of look.over) {
-    const l = await find(ofAge(c.keys)), i = l && (await face(c.tex, c.tint));
+    const l = await find(ofAge(c.keys)), i = l && (await face(aged(c.tex), c.tint));
     if (!l || !i) continue;
     const d = l[0] === key ? { ...l[1], root: own } : dress(l[1]);
-    wear(c.hide && l[0] === key ? { ...d, root: hidden(d.root, c.hide) } : d, [i], c);
+    wear(c.lit ? 'glow' : l[0].split('#')[1], c.hide && l[0] === key ? { ...d, root: hidden(d.root, c.hide) } : d, [i], c);
   }
   // Sättel, Decken, Pferderüstung, Geschirre
   const { saddle, coat } = t.wear ?? {}, kin = t.id === 'trader_llama' ? 'llama' : t.id, plain = key.replace('#main', '');
   if (saddle) {
     const a = assetOf(saddle), l = await find([`${plain}#saddle`, `${kin}#saddle`, ...(/nautilus/.test(kin) ? ['nautilus#saddle'] : [])]), images = a ? await assetLayers(env, a, `${kin.replace('zombie_nautilus', 'nautilus')}_saddle`) : [], old = images.length ? null : await face([`entity/${kin}/${kin}_saddle`]);
-    if (l) wear({ ...dress(l[1]), root: hidden(dress(l[1]).root, /_line$|^reins$/) }, images.length ? images : old ? [old] : []);
+    if (l) wear('saddle', { ...dress(l[1]), root: hidden(dress(l[1]).root, /_line$|^reins$/) }, images.length ? images : old ? [old] : []);
   }
   const decor = coat && assetOf(coat), set = /horse/.test(kin) ? 'horse' : /nautilus/.test(kin) ? 'nautilus' : kin;
   if ((decor || t.id === 'trader_llama') && /^(horse|llama|wolf|nautilus|happy_ghast)$/.test(set)) {
     const l = await find([...(t.baby ? [`${set}_baby#decor`, `${set}_baby_harness#main`] : []), ...(/^(zombie|skeleton)_horse$/.test(kin) ? ['undead_horse_armor#main'] : []), `${set}_armor#main`, `${set}#decor`, `${set}_harness#main`, `${set}#main`]);
     const images = await assetLayers(env, decor || `trader_llama${t.baby ? '_baby' : ''}`, `${set}_body`, coat?.color !== undefined ? `#${coat.color.toString(16).padStart(6, '0')}` : undefined);
     const old = images.length ? null : await face([`entity/horse/armor/horse_armor_${decor}`, `entity/llama/decor/${decor ? decor.replace('_carpet', '') : 'trader_llama'}`]);
-    if (l) wear(dress(l[1]), images.length ? images : old ? [old] : []);
+    if (l) wear('coat', dress(l[1]), images.length ? images : old ? [old] : []);
   }
   const at = (name: string) => { const hit = findPart(body, name, root); return hit && !hit.part.hidden ? hit.pose : null; };
   for (const slot of ['feet', 'legs', 'chest', 'head'] as const) {
     const item = t.wear?.[slot], images = item && (await armorLayers(env, item, slot, t.baby)), [part, only] = ARMOR[slot];
     if (!item) continue;
     const now = await find([`${plain}#${part}`]), l = now ?? (await find([`${plain}#${slot === 'legs' ? 'inner' : 'outer'}_armor`]));
-    if (images && l) wear(dress(l[1]), images, now ? {} : { only });
+    if (images && l) wear(slot, dress(l[1]), images, now ? {} : { only });
     const head = slot === 'head' && !images && at('head');
     if (!head || !/^(zombie|husk|drowned|skeleton|stray|bogged|parched|wither_skeleton|piglin|piglin_brute|zombified_piglin|pillager|vindicator|evoker|illusioner|villager|zombie_villager|wandering_trader|mannequin|frostbite)$/.test(t.id)) continue;
     const k = skullKind(item.id.replace(/^minecraft:/, ''));
-    if (k && !item.model) out.push(...place((await skull(env, k, item.skin)) ?? [], head.scale(1.1875)));
-    else out.push(...place(await itemPanels(env, item, 'head'), head.move(0, -0.25, 0).y(180).scale(0.625, -0.625, -0.625)));
+    if (k && !item.model) solid('hat', 'head', (await skull(env, k, item.skin)) ?? [], head.scale(1.1875));
+    else solid('hat', 'head', await itemPanels(env, item, 'head'), head.move(0, -0.25, 0).y(180).scale(0.625, -0.625, -0.625));
   }
   for (const [item, name, side] of [[t.wear?.main, 'right_arm', 1], [t.wear?.off, 'left_arm', -1]] as const) {
     const arm = item && !/^(witch|villager|wandering_trader|fox|dolphin|panda)$/.test(t.id) && at(name);
-    if (arm) out.push(...place(await itemPanels(env, item, side > 0 ? 'thirdperson_righthand' : 'thirdperson_lefthand'), arm.x(-90).y(180).move(side / 16, 0.125, -0.625)));
+    if (arm) solid('held', name, await itemPanels(env, item, side > 0 ? 'thirdperson_righthand' : 'thirdperson_lefthand'), arm.x(-90).y(180).move(side / 16, 0.125, -0.625));
   }
-  const block = async (origin: string, p: Pose) => out.push(...place(await blockPanels(env, ...parseOrigin(origin)), p));
+  const block = async (name: string, part: string | null, origin: string, p: Pose) => solid(name, part, await blockPanels(env, ...parseOrigin(origin)), p);
   if (t.id === 'mooshroom' && !t.baby) {
-    const m = `${t.v?.kind ?? 'red'}_mushroom`, put = (p: Pose) => block(m, p.scale(-1, -1, 1).move(-0.5, -0.5, -0.5)), back = root.move(0.2, -0.35, 0.5), head = at('head');
-    await put(back.y(-48)); await put(back.y(42).move(0.1, 0, -0.6).y(-48)); if (head) await put(head.move(0, -0.7, -0.2).y(-78));
+    const m = `${t.v?.kind ?? 'red'}_mushroom`, put = (p: Pose, on: string) => block('mushroom', on, m, p.scale(-1, -1, 1).move(-0.5, -0.5, -0.5)), back = root.move(0.2, -0.35, 0.5), head = at('head');
+    await put(back.y(-48), 'body'); await put(back.y(42).move(0.1, 0, -0.6).y(-48), 'body'); if (head) await put(head.move(0, -0.7, -0.2).y(-78), 'head');
   }
-  if (t.id === 'snow_golem' && t.v?.pumpkin) { const head = at('head'); if (head) await block('carved_pumpkin[facing=north]', head.move(0, -0.34375, 0).y(180).scale(0.625, -0.625, -0.625).move(-0.5, -0.5, -0.5)); }
-  if (t.id === 'enderman' && t.block) await block(t.block, root.move(0, 0.6875, -0.75).x(20).y(45).move(0.25, 0.1875, 0.25).scale(-0.5, -0.5, 0.5).y(90));
+  if (t.id === 'snow_golem' && t.v?.pumpkin) { const head = at('head'); if (head) await block('pumpkin', 'head', 'carved_pumpkin[facing=north]', head.move(0, -0.34375, 0).y(180).scale(0.625, -0.625, -0.625).move(-0.5, -0.5, -0.5)); }
+  if (t.id === 'enderman' && t.block) await block('block', /* hängt am Körper, die Arme greifen nur darum */ 'body', t.block, root.move(0, 0.6875, -0.75).x(20).y(45).move(0.25, 0.1875, 0.25).scale(-0.5, -0.5, 0.5).y(90));
   if (/minecart$/.test(t.id)) {
     const [name, props, lift] = MINE[t.id] ?? ['', {}, 6], origin = t.block ? parseOrigin(t.block) : name ? [name, props] as const : null;
-    if (origin) out.push(...place(await blockPanels(env, ...origin), new Pose().move(...t.at).move(0, 0.375, 0).y(180 - t.yaw).scale(0.75).move(-0.5, (Number(t.v?.offset ?? lift) - 8) / 16, 0.5).y(90)));
+    if (origin) solid('block', null, await blockPanels(env, ...origin), new Pose().move(...t.at).move(0, 0.375, 0).y(180 - t.yaw).scale(0.75).move(-0.5, (Number(t.v?.offset ?? lift) - 8) / 16, 0.5).y(90));
   }
-  return out;
+  return { root, body, shapes, solids };
 }

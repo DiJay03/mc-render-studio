@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { GalleryDialog } from './Gallery';
+import { MobDialog } from './mobs';
 import { WorldDialog } from './WorldDialog';
 import { Splitter, useSize } from './layout';
 import { UpdateDialog } from './Updates';
@@ -45,6 +46,7 @@ export function App() {
       <CloseDialog />
       <HelpDialog />
       <GalleryDialog />
+      <MobDialog />
       <WorldDialog />
       <UpdateDialog />
     </div>

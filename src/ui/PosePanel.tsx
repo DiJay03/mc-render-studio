@@ -12,7 +12,7 @@ const AXES: Record<'trunk' | 'limb', string[]> = { trunk: ['Nicken', 'Drehen', '
 /** Anordnung wie auf dem Bildschirm: Der rechte Arm der Figur ist links zu sehen. */
 const LAYOUT: Part[] = ['head', 'armR', 'body', 'armL', 'legR', 'legL'];
 
-function Slider({ label, name, value, shown = value, limit = 180, locked, onChange }: { label: string; name: string; value: number; shown?: number; limit?: number; locked: boolean; onChange: (n: number) => void }) {
+export function Slider({ label, name, value, shown = value, limit = 180, locked, onChange }: { label: string; name: string; value: number; shown?: number; limit?: number; locked: boolean; onChange: (n: number) => void }) {
   const { beginDrag, endDrag } = useStore.getState();
   return (
     <div className="slider">

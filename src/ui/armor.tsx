@@ -9,7 +9,7 @@ import { KEY_PALETTE, KEY_TEXTURES, paintTrim, paletteOf, paletteTextures, PATTE
 import { contentChanged } from '../render/stage';
 import { ColorInput, FieldRow, Row } from './FieldRow';
 import { PackChoice } from './ImagePickers';
-import { usePack, usePacks, type OpenPack } from './packs';
+import { usePackList, usePacks, type OpenPack } from './packs';
 import { Section } from './Section';
 
 const SLOT_KEYS = Object.keys(SLOTS) as Slot[];
@@ -42,17 +42,21 @@ function fromPack(pack: OpenPack, piece: Piece): Promise<SkinPixels | null> {
 }
 /** Bild eines Rüstungsteils; null, solange das Texturepack lädt. Fehlt es darin, gilt die eigene Zeichnung. */
 export function useArmorSkin(ref: string, piece: Piece): SkinPixels | null {
-  const pack = usePack(ref), key = pieceKey(piece), [state, set] = useState<{ pack: OpenPack; piece: Piece; skin: SkinPixels | null }>();
+  const packs = usePackList(ref), key = pieceKey(piece), [state, set] = useState<{ packs: OpenPack[]; piece: Piece; skin: SkinPixels | null }>();
   useEffect(() => {
-    if (!pack) return;
+    if (!packs?.length) return;
     let alive = true;
-    void fromPack(pack, piece).catch(() => null).then((skin) => { if (alive) { set({ pack, piece, skin }); contentChanged(); } });
+    void (async () => {
+      let skin: SkinPixels | null = null;
+      for (const p of packs) if ((skin = await fromPack(p, piece).catch(() => null))) break;
+      if (alive) { set({ packs, piece, skin }); contentChanged(); }
+    })();
     return () => { alive = false; };
-  }, [pack, key]);
-  if (ref && pack === undefined) return null;
-  if (!pack) return drawnArmor(piece);
+  }, [packs, key]);
+  if (!packs) return null;
+  if (!packs.length) return drawnArmor(piece);
   // Beim Ziehen an der Lederfarbe bleibt das letzte Bild stehen, bis das neue fertig ist.
-  return state?.pack === pack && state.piece.material === piece.material && state.piece.legs === piece.legs ? state.skin ?? drawnArmor(piece) : null;
+  return state?.packs === packs && state.piece.material === piece.material && state.piece.legs === piece.legs ? state.skin ?? drawnArmor(piece) : null;
 }
 
 /** Vorderansicht des Teils, an dem man das Muster am besten erkennt. */

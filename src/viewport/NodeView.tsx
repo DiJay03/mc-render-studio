@@ -12,6 +12,7 @@ import { useArmorSkin } from '../ui/armor';
 import { buildFace, FACE_KEYS } from '../core/face';
 import { buildFrame, buildPart } from '../core/partGeometry';
 import { PART_DEFS, partBox, type OverlayMode, type Part } from '../core/skin';
+import { ownerOf } from '../core/mobRig';
 import { buildParticles } from '../core/particles';
 import { DEFAULT_SKIN, useSkin } from '../ui/skins';
 import { EULER_ORDER, toRad } from '../core/math';
@@ -87,6 +88,9 @@ function pick(doc: Doc, id: string, active: string | undefined): string {
     return figure && (!active || characterOf(doc, active)?.id !== figure.id) ? figure.id : id;
   }
   if (node.type !== 'cube') return id;
+  // Bei Tieren wie bei Figuren: erst das ganze Tier, dann das Körperteil, dann der einzelne Würfel.
+  const mob = node.rig && ownerOf(doc, id);
+  if (mob) return !active || ownerOf(doc, active) !== mob ? mob : active === node.parent || doc.nodes[active]?.parent === node.parent && doc.nodes[active].type === 'cube' ? id : node.parent!;
   const path = [id];
   while (doc.nodes[path[0]].type !== 'model') {
     const up = doc.nodes[path[0]].parent;

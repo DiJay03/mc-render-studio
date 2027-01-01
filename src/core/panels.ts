@@ -19,12 +19,12 @@ export function packSheet(images: PixelImage[]): { width: number; height: number
 
 const halves = new WeakMap<PixelImage, boolean>();
 /** Hat das Bild halb durchsichtige Stellen? */
-function hazy(i: PixelImage): boolean {
+export function hazy(i: PixelImage): boolean {
   let h = halves.get(i);
   if (h === undefined) { h = false; for (let k = 3; k < i.data.length && !h; k += 4) h = i.data[k] > 12 && i.data[k] < 243; halves.set(i, h); }
   return h;
 }
-function hazyAt(i: PixelImage, uv: number[]): boolean {
+export function hazyAt(i: PixelImage, uv: number[]): boolean {
   if (!hazy(i)) return false;
   const us = uv.filter((_, k) => k % 2 === 0), vs = uv.filter((_, k) => k % 2), span = (l: number[], n: number) => [Math.max(0, Math.floor(Math.min(...l) * n + 0.01)), Math.min(n, Math.ceil(Math.max(...l) * n - 0.01))], [x0, x1] = span(us, i.width), [y0, y1] = span(vs, i.height);
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const a = i.data[(y * i.width + x) * 4 + 3]; if (a > 12 && a < 243) return true; }

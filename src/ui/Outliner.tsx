@@ -5,6 +5,7 @@ import { showWorlds } from './worlds';
 import { pickItems } from './items';
 import { ADDABLE_TYPES, NODE_DEFS, type NodeType } from '../core/nodes';
 import { addNode } from './fromPack';
+import { showMobs } from './mobs';
 import { pickPack } from './packs';
 import { useStore } from '../core/store';
 import { Icon, nodeIcon } from './icons';
@@ -112,6 +113,7 @@ function AddMenu() {
           {GROUPS.map(([label, types]) => (
             <div key={label} role="group" aria-label={label}>
               <span className="menu-title">{label}</span>
+              {label === GROUPS[0][0] && <button role="menuitem" onClick={() => { showMobs(); setOpen(false); }}><Icon name="mob" />Tier oder Monster …</button>}
               {types.map((t) => (
                 <button key={t} role="menuitem" onClick={() => { void addNode(t); setOpen(false); }}>
                   <Icon name={nodeIcon(t)} />{NODE_DEFS[t].label}
@@ -200,7 +202,7 @@ function Item({ id, depth }: { id: string; depth: number }) {
           className="twisty" data-open={isOpen || undefined} style={{ visibility: node.children.length ? 'visible' : 'hidden' }}
           aria-label={isOpen ? 'Zuklappen' : 'Aufklappen'} onClick={(e) => { e.stopPropagation(); toggleClosed(id); }}
         ><Icon name="chevron" /></button>
-        <Icon name={nodeIcon(node.type)} />
+        <Icon name={node.mob ? 'mob' : nodeIcon(node.type)} />
         {renaming === id
           ? <Rename name={node.name} onDone={(name) => { setRenaming(null); if (name) patchNode(id, { name }); }} />
           : <span className="item-name">{node.name}</span>}

@@ -168,7 +168,8 @@ export function insertModel(doc: Doc, model: Extract<BbFile, { kind: 'model' }>)
   return { doc, id: root.id };
 }
 
-export const canMovePivot = (n: SceneNode) => n.type === 'model' || n.type === 'group' || n.type === 'cube';
+/** Bei Tieren aus Minecraft sitzen die Drehpunkte an den Gelenken und bleiben dort. */
+export const canMovePivot = (n: SceneNode) => !n.mob && !n.rig && (n.type === 'model' || n.type === 'group' || n.type === 'cube');
 
 /** Verlegt den Drehpunkt an eine Weltposition, ohne dass sich sichtbar etwas bewegt. */
 export function setPivot(doc: Doc, id: string, world: Vector3): Doc {

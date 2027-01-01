@@ -3,7 +3,7 @@ import type { Direction } from './bbmodel';
 import type { CubeData } from './nodes';
 
 /** Ecken von außen gesehen: oben links, oben rechts, unten rechts, unten links (0 = min, 1 = max je Achse). */
-const CORNERS: Record<Direction, [number, number, number][]> = {
+export const CORNERS: Record<Direction, [number, number, number][]> = {
   north: [[1, 1, 0], [0, 1, 0], [0, 0, 0], [1, 0, 0]],
   south: [[0, 1, 1], [1, 1, 1], [1, 0, 1], [0, 0, 1]],
   east: [[1, 1, 1], [1, 1, 0], [1, 0, 0], [1, 0, 1]],

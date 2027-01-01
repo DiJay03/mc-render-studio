@@ -11,6 +11,7 @@ import { FACE_KEYS } from '../core/face';
 import { FacePanel } from './FacePanel';
 import { FogWalls } from './FogWalls';
 import { ImageChoice, PackChoice } from './ImagePickers';
+import { resolvePack, usePacks } from './packs';
 import { PackPanel } from './PackPanel';
 import { Section } from './Section';
 import { useStore } from '../core/store';
@@ -18,6 +19,8 @@ import { characterOf, pivotOf } from '../core/character';
 import { changeBody, changeEffect, changePlant } from '../core/kinds';
 import { BuildPanel } from './BuildPanel';
 import { CameraPanel } from './CameraPanel';
+import { mobOf } from '../core/mobRig';
+import { MobJoints, MobPanel } from './mobs';
 import { PosePanel } from './PosePanel';
 import { FieldRow } from './FieldRow';
 import { LookPanel } from './LookPanel';
@@ -58,13 +61,14 @@ function NodeInspector({ node, locked, count }: { node: SceneNode; locked: boole
   const figure = characterOf(useStore((s) => s.doc), node.id);
   const bone = node.type === 'bone';
   // Körperteile zeigen den Abstand von ihrem Gelenk, damit 0 „an Ort und Stelle“ heißt.
-  const zero: Vec3 = bone ? pivotOf(node.props.part as Part) : [0, 0, 0];
+  const zero: Vec3 = bone ? pivotOf(node.props.part as Part) : node.rig?.rest[0] ?? [0, 0, 0], offset = bone || !!node.rig;
+  const mob = mobOf(useStore((s) => s.doc), node.id), joint = !!node.rig && node.type === 'group';
   const vec = (key: 'position' | 'rotation' | 'scale', label: string, step: number, unit?: string) => (
     <div className="vec">
       <span className="row-label">{label}</span>
       {(['x', 'y', 'z'] as const).map((axis, i) => (
         <NumberField
-          key={axis} axis={axis} label={`${label} ${axis.toUpperCase()}`} value={key === 'position' && bone ? tidyVec([node.position[i] - zero[i], 0, 0])[0] : node[key][i]} step={step} unit={unit} disabled={locked}
+          key={axis} axis={axis} label={`${label} ${axis.toUpperCase()}`} value={key === 'position' && offset ? tidyVec([node.position[i] - zero[i], 0, 0])[0] : node[key][i]} step={step} unit={unit} disabled={locked}
           onChange={(n) => {
             const next = [...useStore.getState().doc.nodes[node.id][key]] as Vec3;
             next[i] = key === 'position' ? n + zero[i] : n;
@@ -82,7 +86,9 @@ function NodeInspector({ node, locked, count }: { node: SceneNode; locked: boole
     else if (f.key === 'hold') apply((d) => changeItem(d, node.id, { hold: v }));
     else setProp(node.id, f.key, v);
   };
-  const shown = def.fields.filter((f) => !OBJECT_LINE_KEYS.has(f.key) && !(node.type === 'character' && (FACE_KEYS.has(f.key) || ARMOR_KEYS.has(f.key))) && (!f.showIf || f.showIf(node.props)));
+  // Ohne eigene Wahl gilt das Standard-Pack, dann wirkt auch die Gras- und Laubfarbe.
+  const pack = resolvePack(String(node.props.pack ?? ''), usePacks((s) => s.standard));
+  const shown = def.fields.filter((f) => !OBJECT_LINE_KEYS.has(f.key) && !(node.type === 'character' && (FACE_KEYS.has(f.key) || ARMOR_KEYS.has(f.key))) && (!f.showIf || f.showIf(node.type === 'blocks' ? { ...node.props, pack } : node.props)));
   const fields = shown.length > 0 && !bone && ['', 'Ringe der Sonne', 'Leuchten', 'Schatten'].map((topic) => { const list = shown.filter((f) => topicOf(node.type, f.key) === topic); return list.length > 0 && (
     <Section key={topic} title={topic || def.label}>
       {list.map((f) => (
@@ -95,7 +101,7 @@ function NodeInspector({ node, locked, count }: { node: SceneNode; locked: boole
   ); });
   return (
     <>
-      <header className="panel-head"><h2>{node.name}</h2><span className="muted">{count > 1 ? `${count} ausgewählt` : def.label}</span></header>
+      <header className="panel-head"><h2>{node.name}</h2><span className="muted">{count > 1 ? `${count} ausgewählt` : node.mob ? 'Tier' : node.rig ? (joint ? 'Körperteil' : 'Würfel') : def.label}</span></header>
       {locked && <p className="note">Gesperrt. Zum Bearbeiten das Schloss in der Szene-Liste öffnen.</p>}
       {node.type === 'character' && fields}
       {node.type === 'character' && <LinesPanel node={node} locked={locked} />}
@@ -106,7 +112,13 @@ function NodeInspector({ node, locked, count }: { node: SceneNode; locked: boole
         {vec('position', 'Versatz', 0.02)}
         {vec('scale', 'Größe', 0.01)}
       </PosePanel>}
-      {!bone && <Section title="Transformation">
+      {node.mob && <MobPanel node={node} locked={locked} />}
+      {mob && joint && <MobJoints mob={mob} part={node} locked={locked}>
+        {vec('position', 'Versatz', 0.02)}
+        {vec('scale', 'Größe', 0.01)}
+      </MobJoints>}
+      {mob && node.type === 'cube' && <div className="actions"><button onClick={() => useStore.getState().select([node.parent!])}>Ganzes Körperteil</button><button onClick={() => useStore.getState().select([mob.id])}>Ganzes Tier</button></div>}
+      {!bone && !joint && <Section title="Transformation">
         {vec('position', 'Position', 0.02)}
         {!node.props.aim && vec('rotation', 'Rotation', 0.5, '°')}
         {def.scalable && vec('scale', 'Größe', 0.01)}
@@ -115,7 +127,7 @@ function NodeInspector({ node, locked, count }: { node: SceneNode; locked: boole
       {node.type !== 'character' && 'lines' in node.props && <LinesPanel node={node} locked={locked} />}
       {node.type === 'blocks' && <Section title="Nebelwände"><FogWalls /></Section>}
       {node.type === 'camera' && <CameraPanel node={node} locked={locked} />}
-      {!bone && <ModelPanel node={node} locked={locked} />}
+      {!bone && !node.rig && <ModelPanel node={node} locked={locked} />}
     </>
   );
 }

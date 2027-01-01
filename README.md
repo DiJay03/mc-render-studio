@@ -4,7 +4,7 @@ Lokaler 3D-Editor und Renderer für Minecraft-Szenen. Version 2.0.
 
 ## Windows-Programm
 
-`MC-Render-Studio-Setup-2.10.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
+`MC-Render-Studio-Setup-2.11.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
 
 - **„Der Computer wurde durch Windows geschützt“:** Das Programm ist nicht signiert, deshalb kennt Windows es nicht. „Weitere Informationen“ > „Trotzdem ausführen“.
 - **Bisher im Browser gearbeitet?** Projektdateien lassen sich normal öffnen. Eigene Posen, Looks und Kameras im Browser über „Exportieren“ sichern und im Programm importieren.
@@ -83,9 +83,18 @@ Regler: ziehen, mit den Pfeiltasten in kleinen Schritten ändern, Doppelklick st
 - **Kamerabild:** an der Ecke links oben größer ziehen.
 - **Eigenes Fenster:** zeigt das Kamerabild in einem zweiten Fenster, zum Beispiel auf dem zweiten Bildschirm. Es folgt jeder Änderung. Doppelklick oder F11 schaltet dort Vollbild ein.
 
+## Tiere und Monster
+
+- **Hinzufügen:** „Hinzufügen“ > „Tier oder Monster …“ zeigt alle Tiere, Monster, Dorfbewohner und Fahrzeuge mit Bild und Suche, deutsch oder englisch. Nötig ist eine Minecraft-Datei ab Version 1.17 unter „Texturen“; im Windows-Programm wird sie von selbst gefunden. Gezeigt wird, was es in dieser Version gibt.
+- **Aussehen:** Rasse, Farbe, Jungtier, Beruf, Sattel, Rüstung und mehr stehen unter „Objekt“. „Gehen“ und „Schritt“ stellen die Beine wie im Spiel, „Zeitpunkt“ bewegt Flügel, Schwänze und Fangarme (ab Minecraft 26).
+- **Wie eine Figur bearbeiten:** Der erste Klick wählt das ganze Tier, der zweite das Körperteil, der dritte den einzelnen Würfel. Jedes Teil lässt sich drehen (R), verschieben (G), skalieren (S), ausblenden oder mit Entf löschen. Was von Hand verstellt ist, bleibt auch nach einer Änderung am Aussehen. „Alles zurücksetzen“ holt gelöschte Teile zurück.
+- **Posen** lassen sich je Tierart speichern, spiegeln und als Datei sichern. Ein neues Item kommt in die Hand oder ins Maul des ausgewählten Tieres, oder an das ausgewählte Körperteil.
+- **Im Projekt enthalten:** Formen und Bilder werden mit dem Projekt gespeichert. Zum Öffnen und Rendern ist Minecraft nicht nötig, nur zum Ändern des Aussehens.
+
 ## Texturepacks
 
 - **Hochladen:** Reiter „Texturen“ > „Texturepack hochladen“ oder die ZIP-Datei auf das Fenster ziehen. Gelesen werden Packs der Java Edition ab 1.13, in jeder Auflösung. Sie bleiben im Programm gespeichert.
+- **Standard-Pack:** Der Stern neben einem Pack legt es als Standard fest. Es ist dann nach jedem Start aktiv und gilt in jedem Projekt überall, wo kein anderes Pack gewählt ist. Fehlt einem anderen Pack eine Textur, kommt sie aus dem Standard. Noch ein Klick auf den Stern hebt das auf.
 - **Aktives Pack:** gilt für neue Schematics und Blöcke. Beim einzelnen Bau lässt es sich unter „Texturepack“ wechseln, für alle zusammen im Reiter „Texturen“.
 - **Items, Pflanzen, Partikel:** „Aus Texturepack …“ öffnet die Auswahl mit Suche, deutsch oder englisch („Schwert“, „sword“). Diese Bilder werden ins Projekt übernommen. Mit „PNG“ geht auch ein eigenes Bild.
 - **3D oder flach:** bei Items und Pflanzen unter „Form“.

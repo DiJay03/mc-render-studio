@@ -226,10 +226,12 @@ input[type="range"]:hover:not(:disabled)::-webkit-slider-thumb { background: #ff
 .pack { display: flex; align-items: center; background: var(--bg); border-radius: 4px; }
 .pack[data-active] { outline: 2px solid var(--accent); }
 .pack > button:first-child { flex: 1; min-width: 0; height: 52px; padding: 0 8px; gap: 10px; background: none; text-align: left; }
+.pack .star[aria-pressed=true] { color: #ffc83d; }
+.pack .star[aria-pressed=true] svg { fill: currentColor; }
 .pack img { width: 36px; height: 36px; image-rendering: pixelated; border-radius: 3px; }
 .pack span { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
 .pack strong { overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--bright); }
-.pack small { color: var(--muted); }
+.pack small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 
 .gallery { width: min(1000px, calc(100vw - 40px)); height: min(720px, calc(100vh - 40px)); padding: 0; border: 1px solid var(--hover); border-radius: 6px; color: var(--text); background: var(--panel); box-shadow: 0 16px 48px #000a; }
 .gallery::backdrop { background: #181a1fb3; }
@@ -246,6 +248,10 @@ input[type="range"]:hover:not(:disabled)::-webkit-slider-thumb { background: #ff
 .thumb { height: 104px; padding: 6px 4px; flex-direction: column; justify-content: space-between; gap: 2px; background: var(--bg); content-visibility: auto; contain-intrinsic-size: 92px 104px; }
 .thumb span { flex: 1; min-height: 0; width: 100%; display: grid; place-items: center; }
 .thumb img { width: 56px; height: 56px; object-fit: contain; image-rendering: pixelated; }
+.thumbs.mobs { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.mobs .thumb { height: 116px; }
+.mobs .thumb img { width: 72px; height: 72px; }
+.chips button[data-moved]:not([aria-pressed="true"]) { box-shadow: inset 0 -2px var(--accent); }
 .thumb small { width: 100%; font-size: 11px; line-height: 1.15; white-space: normal; text-align: center; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .empty { margin: auto; max-width: 420px; padding: 24px; display: grid; gap: 12px; justify-items: center; text-align: center; }
 

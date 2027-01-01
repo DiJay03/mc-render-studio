@@ -46,18 +46,27 @@ export function findPart(root: Part, name: string, pose = new Pose()): { part: P
   for (const [k, v] of Object.entries(root.kids)) { if (k === name) return { part: v, pose: poseOf(v, here) }; const hit = findPart(v, name, here); if (hit) return hit; }
   return null;
 }
+/** Gehen für ältere Versionen: Gegenüberliegende Beine schwingen gemeinsam, wie im Spiel. */
+export function swing(root: Part, speed: number, step: number) {
+  for (const [name, p] of Object.entries(root.kids)) {
+    const m = name.match(/^(right|left)_(?:(hind|front)_)?(leg|arm)$/);
+    if (m) p.rot = [p.rot[0] + Math.cos(step * 0.6662 + ((m[1] === 'left') !== (m[2] === 'front' || m[3] === 'arm') ? Math.PI : 0)) * (m[3] === 'arm' ? 1 : 1.4) * speed, p.rot[1], p.rot[2]];
+    swing(p, speed, step);
+  }
+}
 const DEG = 180 / Math.PI;
 const poseOf = (p: Part, at: Pose) => at.joint(p.at[0], p.at[1], p.at[2], p.rot[0] * DEG, p.rot[1] * DEG, p.rot[2] * DEG).scale(p.scale[0], p.scale[1], p.scale[2]);
+/** Flächen eines Quaders im Raum seines Körperteils. Ungleich verdickte Quader werden gleich größer gezeichnet; das Bild bleibt auf den alten Maßen. */
+export function cubePanels(layer: Layer, c: Cube, image: PixelImage, grow = 0): Panel[] {
+  const list = box(image, [c.uv[0], c.uv[1]], [...c.at, ...c.size], { mirror: c.mirror, tex: [layer.w * c.per[0], layer.h * c.per[1]], grow: 0, ...(c.faces !== undefined && { only: c.faces }) }), mid = c.at.map((v, i) => (v + c.size[i] / 2) / 16), g = c.grow.map((v) => (v + grow) / 16);
+  return list.map((q) => ({ ...q, p: q.p.map((v, i) => { const k = i % 3; return v + (v > mid[k] ? g[k] : v < mid[k] ? -g[k] : 0); }) }));
+}
 /** Flächen einer Form. `only` begrenzt auf Körperteile mit diesen Namen. */
-export function layerPanels(layer: Layer, image: PixelImage, at: Pose, { grow = 0, only, color }: { grow?: number; only?: RegExp; color?: [number, number, number] } = {}): Panel[] {
+export function layerPanels(layer: Layer, image: PixelImage, at: Pose, { grow = 0, only }: { grow?: number; only?: RegExp } = {}): Panel[] {
   const out: Panel[] = [], walk = (p: Part, pose: Pose, draw: boolean) => {
     if (p.hidden) return;
     const here = poseOf(p, pose);
-    if (draw) for (const c of p.cubes) {
-      // Ungleich verdickte Quader werden gleich als größere Quader gezeichnet; das Bild bleibt auf den alten Maßen.
-      const list = box(image, [c.uv[0], c.uv[1]], [...c.at, ...c.size], { mirror: c.mirror, tex: [layer.w * c.per[0], layer.h * c.per[1]], grow: 0, ...(c.faces !== undefined && { only: c.faces }) }), mid = c.at.map((v, i) => (v + c.size[i] / 2) / 16), g = c.grow.map((v) => (v + grow) / 16);
-      out.push(...place(list.map((q) => ({ ...q, ...(color && { color }), p: q.p.map((v, i) => { const k = i % 3; return v + (v > mid[k] ? g[k] : v < mid[k] ? -g[k] : 0); }) })), here));
-    }
+    if (draw) for (const c of p.cubes) out.push(...place(cubePanels(layer, c, image, grow), here));
     for (const [k, v] of Object.entries(p.kids)) walk(v, here, draw || (only?.test(k) ?? true));
   };
   walk(layer.root, at, !only);

@@ -70,4 +70,6 @@ export async function openPack(bytes: Uint8Array): Promise<Pack> {
 export const packRef = (id: string, name: string) => `${id}|${name.replace(/\|/g, ' ').slice(0, 60)}`;
 export const packIdOf = (ref: string) => ref.slice(0, ref.indexOf('|'));
 export const packNameOf = (ref: string) => ref.slice(ref.indexOf('|') + 1);
-export const isPackRef = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{16}\|.{1,60}$/.test(v);
+/** Ausdrücklich ohne Texturepack, auch wenn ein Standard-Pack festgelegt ist */
+export const NO_PACK = 'none';
+export const isPackRef = (v: unknown): v is string => typeof v === 'string' && (v === NO_PACK || /^[0-9a-f]{16}\|.{1,60}$/.test(v));
