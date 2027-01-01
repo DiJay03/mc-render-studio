@@ -79,23 +79,28 @@ export const EDGES = /* glsl */ `
     }
     return 0.0;
   }
-  /** Farbe des Schattens gleich neben einem solchen Streifen. */
-  vec3 shadeBeside(vec3 P, vec3 N, vec3 lost) {
-    vec3 down = -normalize(uSunView - N * dot(N, uSunView) + 1e-5), side = cross(N, down);
-    // Erst von der Sonne weg, dann zu beiden Seiten. Dort muss links und rechts Schatten liegen, sonst franst er aus.
-    bool left = false;
-    for (int i = 0; i < 12; i++) {
-      if (i == 8 && !left) break;
-      vec3 to = i < 4 ? down : side * (i < 8 ? 1.0 : -1.0);
-      vec4 clip = uProj * vec4(P + to * 0.008 * float(i % 4 + 1), 1.0);
-      vec2 q = clip.xy / clip.w * 0.5 + 0.5;
-      if (q != clamp(q, 0.0, 1.0)) continue;
-      float d = texture2D(tDepth, q).r;
-      if (d >= 1.0 || abs(dot(N, viewPos(q, d) - P)) >= 0.004 || lit(texture2D(tInfo, q).z) >= 0.02) continue;
-      if (i < 4 || i > 7) return texture2D(tColor, q).rgb;
-      left = true;
+  vec2 onScreen(vec3 A) { vec4 clip = uProj * vec4(A, 1.0); return clip.xy / clip.w * 0.5 + 0.5; }
+  /** Farbe des Schattens gleich neben einem solchen Streifen. a = 1, wenn dort wirklich Schatten liegt. */
+  vec4 shadeBeside(vec3 P, vec3 N) {
+    vec3 down = -normalize(uSunView - N * dot(N, uSunView) + 1e-5), side = cross(N, down), shade = vec3(0.0);
+    // Erst von der Sonne weg, dann zu beiden Seiten. Dort muss links und rechts Schatten liegen oder die Fläche enden, sonst franst er aus.
+    bool found = false;
+    for (int k = 0; k < 3; k++) {
+      bool dark = false, bare = false;
+      for (int i = 1; i <= 4 && !dark; i++) {
+        vec2 q = onScreen(P + (k == 0 ? down : k == 1 ? side : -side) * 0.008 * float(i));
+        if (q != clamp(q, 0.0, 1.0)) continue;
+        float d = texture2D(tDepth, q).r;
+        if (d >= 1.0 || abs(dot(N, viewPos(q, d) - P)) >= 0.004 || dot(N, octDecode(texture2D(tInfo, q).xy)) < 0.95) continue;
+        if (lit(texture2D(tInfo, q).z) >= 0.02) { bare = true; continue; }
+        dark = true;
+        if (!found) shade = texture2D(tColor, q).rgb;
+        found = true;
+      }
+      if (k == 0 && dark) break;
+      if (k > 0 && bare && !dark) return vec4(0.0);
     }
-    return lost;
+    return vec4(shade, found ? 1.0 : 0.0);
   }
   /** Fällt die Fläche hinter diesem Punkt ab? Ergibt den Abstand nach hinten, 0 = nein. */
   float dropAt(vec2 q, vec3 P, vec3 N, float eps, out float above) {
@@ -120,7 +125,6 @@ export const EDGES = /* glsl */ `
     vec4 clip = uProj * vec4(P + H * 0.01, 1.0);
     return dot((clip.xy / clip.w * 0.5 + 0.5 - vUv) / uTexel, away) < 0.0 ? -H : H;
   }
-  vec2 onScreen(vec3 A) { vec4 clip = uProj * vec4(A, 1.0); return clip.xy / clip.w * 0.5 + 0.5; }
   /** Ist bei A noch die Fläche durch Q mit der Normalen M zu sehen? Im Zweifel ja: am Bildrand, und wenn etwas weiter vorn als front davor steht. */
   bool onFace(vec3 A, vec3 Q, vec3 M, float front) {
     vec2 q = onScreen(A);
@@ -138,25 +142,31 @@ export const EDGES = /* glsl */ `
     float px = length((onScreen(to) - onScreen(Q)) / uTexel);
     to = Q + dir * clamp(2.5 / max(px, 0.01), 1.0, 4.0);
     // An einer Ecke reicht so ein Rand zwar nach hinten, ist dafür aber quer zu schmal.
-    vec3 T = normalize(cross(N, M)) * 0.045;
+    vec3 T = normalize(cross(N, M)) * 0.012;
     float front = length(to - Q) + 0.02;
-    return !onFace(to, Q, M, front) || !(onFace(to + T, Q, M, front) || onFace(to - T, Q, M, front));
+    if (!onFace(to, Q, M, front)) return true;
+    // Beide Richtungen zusammen, damit ein Streifen von nur einem Skin-Pixel in der Mitte genauso zählt wie am Ende.
+    int run = 0;
+    for (int k = -3; k <= 3; k++) if (k != 0 && onFace(to + T * float(k), Q, M, front)) run++;
+    return run < 3 && !onFace(to + T * 3.75, Q, M, front) && !onFace(to - T * 3.75, Q, M, front);
   }
-  /** Läuft der Umriss wenigstens in eine Richtung weiter? Kurze Stummel an Ärmelecken leuchten sonst als Punkt. */
+  /** Ist der Umriss hier lang genug? Kurze Stummel an Ärmelecken leuchten sonst als Punkt. Misst in beide Richtungen zusammen, damit eine kurze Kante keine Lücke in der Mitte bekommt. */
   bool carriesOn(vec3 P, vec3 N, vec3 H, vec2 away, float px, float eps) {
-    vec3 T = normalize(cross(N, H)) * 0.027; // kürzer als ein halber Skin-Pixel, damit auch ein einzelner zählt
+    vec3 T = normalize(cross(N, H)) * 0.012;
     if (0.027 * perBlock(P) < 2.0) return true;
     // Die Richtung des Umrisses ist nur ungefähr bekannt, deshalb mit etwas Abstand nach innen und außen.
     vec2 pad = away * uTexel * 0.018 * perBlock(P);
-    for (int i = 0; i < 2; i++) {
-      vec3 A = i == 0 ? P + T : P - T;
+    int run = 0;
+    for (int i = 0; i < 2; i++) for (int k = 1; k <= 4; k++) {
+      float far = k == 4 ? 2.25 : float(k);
+      vec3 A = P + T * (i == 0 ? far : -far);
       vec2 q = onScreen(A) - pad;
       if (q != clamp(q, 0.0, 1.0)) return true;
       float d = texture2D(tDepth, q).r, above;
       if (d >= 1.0 || abs(dot(N, viewPos(q, d) - P)) > 0.012) continue;
-      if (dropAt(q + 2.0 * pad + away * uTexel * (px + 1.5), A, N, eps, above) > 0.0 && above > 0.04) return true;
+      if (dropAt(q + 2.0 * pad + away * uTexel * (px + 1.5), A, N, eps, above) > 0.0 && above > 0.04) run += k == 4 ? 3 : 1;
     }
-    return false;
+    return run >= 3;
   }
   /** Linien, wenn sie der Sonne folgen. Auf der Sonnenseite liegt die Lichtlinie ganz außen am Rand und ersetzt dort die dunkle Kontur. Sucht die ganze Linienbreite ab statt nur ihren Rand, und dreht die Suche von Teilbild zu Teilbild.
    *  So bleiben Linien auch an schmalen Stellen geschlossen und werden glatt. */
@@ -199,7 +209,11 @@ export const EDGES = /* glsl */ `
     }
     // Was von der Sonne weg zeigt, bekommt kein Licht, auch nicht an seinen Rändern.
     if (thin || dot(N, uSunView) < 0.02) return;
-    if (best > 0.01 && dot(across, across) > 1e-4 && !slimFace(Qb, Mb, N) && !slimFace(P, N, Mb)) glow = max(glow, best * openFace(at, Qb, Mb, normalize(across)));
+    if (best > 0.01 && dot(across, across) > 1e-4 && !slimFace(Qb, Mb, N) && !slimFace(P, N, Mb)) {
+      // Gerade von der Kante weg. Schräg gesucht, träfe es den Ärmel daneben, und die Linie würde fleckig.
+      vec2 back = (onScreen(Qb + normalize(Mb * dot(N, Mb) - N) * 0.02) - onScreen(Qb)) / uTexel;
+      glow = max(glow, best * openFace(at, Qb, Mb, normalize(dot(back, back) > 0.25 ? back : across)));
+    }
     // Umriss. Böden bleiben außen vor, sonst leuchtet der Horizont.
     if (info.a < 0.75 || dot(away, away) < 0.05) return;
     if (dot(normalize(away), wall) > 0.6) return;
@@ -255,7 +269,11 @@ export const EDGES = /* glsl */ `
 
     if (uSunEdges) {
       float leak = lit(info.z) > 0.02 && dot(N, uSunView) > 0.05 ? touching(P, N) : 0.0;
-      if (leak > 0.0) color.rgb = shadeBeside(P, N, color.rgb);
+      if (leak > 0.0) {
+        vec4 shade = shadeBeside(P, N);
+        // Der Streifen gilt dann ganz als Schatten, sonst säße dort noch ein Lichtpunkt.
+        if (shade.a > 0.5) { color.rgb = shade.rgb; info.z = 0.0; }
+      }
       bright = color.rgb;
       sunLines(info, P, N, eps, line, glow, bright, outward);
     }
@@ -297,7 +315,9 @@ export const EDGES = /* glsl */ `
     if (uSunEdges) shine = mix(bright * 1.5, shine, 0.6);
     shine *= uShineLight;
     c = mix(c, uShineLight < 1.0 || uShine.a > 0.0 ? mix(shine, uShine.rgb * uShineLight, uShine.a) : max(c, shine), glow * uHighlight);
-    vec3 ink = mix(pow(max(c, 0.0), vec3(1.0 + uShadowSaturation)) * 0.22, uInk.rgb, uInk.a) * uInkLight;
+    // Überbelichtete Farben würden die Kontur sonst mit überstrahlen.
+    vec3 base = max(c, 0.0) / (uSunEdges ? max(1.0, max(c.r, max(c.g, c.b))) : 1.0);
+    vec3 ink = mix(pow(base, vec3(1.0 + uShadowSaturation)) * 0.22, uInk.rgb, uInk.a) * uInkLight;
     if (uContourLight > 0.0 && dot(outward, outward) > 0.25) {
       // Umrisse, die zum Licht zeigen, sind helle Lichtkanten statt dunkler Striche.
       float toSun = smoothstep(-0.15, 0.45, dot(normalize(outward), normalize(uSunView.xy + 1e-5)));
