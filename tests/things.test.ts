@@ -135,7 +135,7 @@ describe('Entities', () => {
     expect(await draw({ ...d, billboard: 'center' }, [5, 0, 5])).toMatchObject({ face: 'center', at: [5, 0, 5] });
   });
   it('lässt Unbekanntes und Kaputtes aus', () => {
-    expect(readEntity({ id: 'minecraft:cow' }, [0, 0, 0])).toBeNull();
+    expect(readEntity({ id: 'mod:greif' }, [0, 0, 0])).toBeNull();
     expect(readEntity({ id: 'text_display', text: '' }, [0, 0, 0])).toBeNull();
     expect(readThings([{ kind: 'item' }, { kind: 'x', at: [0, 0, 0] }, 5, null, { kind: 'item', at: [0, 1, NaN] }])).toEqual([]);
   });
@@ -151,9 +151,14 @@ describe('Entities', () => {
 describe('Import', () => {
   const block = (Name: string) => C({ Name: S(Name) }), sign = { front_text: C({ messages: L(['"Hallo"', '""', '""', '""'].map(S)) }) };
   it('nimmt Zusatzdaten aus Strukturen mit', async () => {
-    const s = await parseSchematic(file(C({ size: L([I(2), I(1), I(1)]), palette: L([block('minecraft:stone'), block('minecraft:oak_sign')]), blocks: L([C({ state: I(0), pos: L([I(0), I(0), I(0)]), nbt: C({}) }), C({ state: I(1), pos: L([I(1), I(0), I(0)]), nbt: C(sign) })]), entities: L([C({ pos: pos(1.5, 0, 0.5), nbt: C({ id: S('minecraft:armor_stand') }) }), C({ pos: pos(0.5, 1, 0.5), nbt: C({ id: S('minecraft:cow') }) })]) })));
+    const s = await parseSchematic(file(C({ size: L([I(2), I(1), I(1)]), palette: L([block('minecraft:stone'), block('minecraft:oak_sign')]), blocks: L([C({ state: I(0), pos: L([I(0), I(0), I(0)]), nbt: C({}) }), C({ state: I(1), pos: L([I(1), I(0), I(0)]), nbt: C(sign) })]), entities: L([C({ pos: pos(1.5, 0, 0.5), nbt: C({ id: S('minecraft:armor_stand') }) }), C({ pos: pos(0.5, 1, 0.5), nbt: C({ id: S('mod:greif') }) })]) })));
     expect(s.things.map((t) => [t.kind, t.at])).toEqual([['block', [0, 0, 0]], ['stand', [0.5, 0, 0.5]]]);
-    expect(s.skipped).toEqual({ cow: 1 });
+    expect(s.skipped).toEqual({ 'mod:greif': 1 });
+  });
+  it('setzt Mitfahrer an ihren eigenen Platz', async () => {
+    const rider = C({ id: S('minecraft:zombie'), Pos: pos(100.5, 64.5, 7.5) }), horse = C({ id: S('minecraft:horse'), Pos: pos(100.5, 63.5, 7.5), Passengers: L([rider]) });
+    const s = await parseSchematic(file(C({ size: L([I(1), I(1), I(1)]), palette: L([block('minecraft:stone')]), blocks: L([C({ state: I(0), pos: L([I(0), I(0), I(0)]) })]), entities: L([C({ pos: pos(0.5, 1, 0.5), nbt: horse })]) })));
+    expect(s.things.map((t) => t.at)).toEqual([[0.5, 1, 0.5], [0.5, 2, 0.5]]);
   });
   it('erkennt in .schem, ob Entities Weltkoordinaten haben', async () => {
     const schem = (at: number[]) => parseSchematic(file(C({ Version: I(2), Width: H(2), Height: H(1), Length: H(1), Offset: IA([100, 60, -40]), Palette: C({ 'minecraft:stone': I(0) }), BlockData: BA([0, 0]), BlockEntities: L([]), Entities: L([C({ Id: S('minecraft:armor_stand'), Pos: pos(...at) })]) })));

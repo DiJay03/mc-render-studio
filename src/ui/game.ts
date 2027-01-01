@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { cellAt, NO_GAME, originOfCell, type Cells, type FluidImages, type GameImages, type GameQuad } from '../core/blocks';
+import { MobModels } from '../core/mobModels';
 import { ModelBook, type Source } from '../core/models';
 import { openPack } from '../core/pack';
 import { parseOrigin } from '../core/packBlocks';
@@ -101,20 +102,29 @@ const half = (i: PixelImage): PixelImage => {
   return { width: s, height: s, data };
 };
 
+/** Die Körperformen gehören zur Version, nicht zum Texturepack. */
+const bodies = new WeakMap<OpenPack, MobModels>();
+function mobsOf(game: OpenPack): MobModels | undefined {
+  const { code } = game.pack;
+  if (!bodies.has(game) && code) bodies.set(game, new MobModels(code));
+  return bodies.get(game);
+}
 /** Packs übereinander, das oberste zuerst, wie im Spiel. */
 class Stack {
   readonly book: ModelBook;
   private readonly source: Source;
-  constructor(private readonly packs: OpenPack[]) {
+  constructor(private readonly packs: OpenPack[], game: OpenPack) {
+    this.mobs = mobsOf(game);
     const source: Source = { has: (t) => packs.some((p) => p.has(t)), json: async (path) => (await Promise.all(packs.map((p) => (p.pack.files.has(path) ? p.pack.json(path) : null)))).filter((v) => v !== null) };
     this.book = new ModelBook(source);
     this.source = source;
   }
+  private readonly mobs: MobModels | undefined;
   private readonly envs = new Map<string, Env>();
   /** Zugang für alles, was Flächen mit eigenem Bild zeichnet. */
   env(biome: string): Env {
     let e = this.envs.get(biome);
-    if (!e) this.envs.set(biome, (e = { book: this.book, has: this.source.has, json: this.source.json, face: (t) => this.face(t, biome), skin: async (id) => { const a = useStore.getState().doc.assets[skinAsset(id)]; return a ? loadItem(a.data).catch(() => null) : null; }, glyph }));
+    if (!e) this.envs.set(biome, (e = { book: this.book, has: this.source.has, json: this.source.json, mobs: this.mobs, face: (t) => this.face(t, biome), skin: async (id) => { const a = useStore.getState().doc.assets[skinAsset(id)]; return a ? loadItem(a.data).catch(() => null) : null; }, glyph }));
     return e;
   }
   tint = (t: BiomeTint, b: Biomes) => Promise.all(b.names.map((n) => gameTint(this.packs, t, n, b.own?.[n])));
@@ -144,7 +154,7 @@ function stackOf(game: OpenPack, pack: OpenPack | null): Stack {
   const own = stacks.get(game) ?? new Map<OpenPack | null, Stack>();
   stacks.set(game, own);
   let s = own.get(pack);
-  if (!s) own.set(pack, (s = new Stack(pack ? [pack, game] : [game])));
+  if (!s) own.set(pack, (s = new Stack(pack ? [pack, game] : [game], game)));
   return s;
 }
 const FLUID = { water: 'water' as const, lava: undefined };
@@ -190,7 +200,7 @@ export function useDecor(ref: string, biome: string, cells: Cells, things: Thing
   const heads = useMemo(() => Object.keys(assets).filter((k) => k.startsWith('head-')).join(), [assets]);
   // Wer weiterbaut, soll nicht jedes Mal alles neu zeichnen: Es zählt nur, was an den Stellen mit Zusatzdaten steht.
   const placed = useMemo(() => (on ? things! : []).filter((t): t is BlockThing => t.kind === 'block').flatMap((t) => { const origin = originOfCell(cells[t.at.join()] ?? ''); return origin && parseOrigin(origin)[0] === t.id ? [[t, origin] as const] : []; }), [on, things, cells]);
-  const key = useMemo(() => placed.map(([t, o]) => `${t.at.join()} ${o}`).join('\n'), [placed]), [state, set] = useState<{ things?: Thing[]; decor: Decor }>({ decor: NO_DECOR });
+  const key = useMemo(() => placed.map(([t, o]) => `${t.at.join()} ${o}`).join('\n'), [placed]), [state, set] = useState<{ things?: Thing[]; decor: Decor }>({ decor: NO_DECOR }), shown = useRef<Thing[] | undefined>(undefined);
   useEffect(() => {
     if (!on || !game) return;
     let alive = true;
@@ -203,10 +213,14 @@ export function useDecor(ref: string, biome: string, cells: Cells, things: Thing
         const [id, props] = parseOrigin(origin), drawn = !!(await stack.book.bake(id, props))?.length, panels = await safe(id, () => blockExtras(env, origin, t, drawn));
         if (panels) decor.blocks[t.at.join()] = panels;
       }));
-      if (entities) decor.loose = (await Promise.all(things!.map((t) => (t.kind === 'block' ? null : safe(t.kind, () => drawThing(env, t)))))).filter((d) => !!d?.panels.length) as Drawn[];
-      if (!alive) return;
-      set({ things, decor });
-      contentChanged();
+      const loose = entities ? things!.filter((t) => t.kind !== 'block') : [], mobs = loose.some((t) => t.kind === 'mob');
+      const draw = async (list: typeof loose) => (await Promise.all(list.map((t) => safe(t.kind, () => drawThing(env, t))))).filter((d) => !!d?.panels.length) as Drawn[];
+      const show = (d: Decor) => { if (alive) { set({ things, decor: d }); contentChanged(); } };
+      // Die Formen der Tiere brauchen beim ersten Mal einen Moment; alles andere soll darauf nicht warten.
+      decor.loose = await draw(loose.filter((t) => t.kind !== 'mob'));
+      if (mobs && shown.current !== things) show(decor);
+      shown.current = things;
+      show(mobs ? { ...decor, loose: [...decor.loose, ...await draw(loose.filter((t) => t.kind === 'mob'))] } : decor);
     })();
     return () => { alive = false; };
   }, [on, game, pack, biome, things, entities, key, heads]);

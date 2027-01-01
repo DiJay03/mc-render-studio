@@ -3,15 +3,15 @@ import { readText, textPanels, type Run } from './gameText';
 import type { Nbt, NbtObject } from './nbt';
 import type { Vec3 } from './nodes';
 import { isOrigin, originOf, parseOrigin, type Props } from './packBlocks';
-import { KEY_TEXTURES, paintTrim, paletteTextures, readPalette } from './trims';
-import type { PixelImage } from './pixels';
+import { mobPanels, readMob, type Mob } from './mobs';
+import { armorLayers, type Wear } from './wear';
 import { both, box, DYE, place, Pose, signPose, skull, skullKind, specialBlock, YAW, type Env, type Extra, type Panel } from './shapes';
 
 /** Zusatzdaten von Blöcken und Entities einer Map, vereinheitlicht aus allen Spielversionen. Orte zählen wie in Cells. */
 interface SignSide { lines: Run[][]; color: string; glow?: boolean }
 export type BlockThing = { kind: 'block'; at: Vec3; id: string; front?: SignSide; back?: SignSide; items?: (Item | null)[]; low?: boolean } & Extra;
 type Stand = { head?: Vec3; body?: Vec3; leftArm?: Vec3; rightArm?: Vec3; leftLeg?: Vec3; rightLeg?: Vec3 };
-export type Thing = BlockThing
+export type Thing = BlockThing | Mob
   | { kind: 'frame'; at: Vec3; side: number; turn: number; item?: Item; map?: boolean; hidden?: boolean; glow?: boolean }
   | { kind: 'painting'; at: Vec3; side: number; art: string }
   | { kind: 'item'; at: Vec3; item: Item }
@@ -19,7 +19,6 @@ export type Thing = BlockThing
   | ({ kind: 'display'; at: Vec3; yaw: number; pitch: number; matrix: number[]; face: 'fixed' | 'vertical' | 'horizontal' | 'center' } & (
     { show: 'item'; item: Item; context: Context } | { show: 'block'; origin: string }
     | { show: 'text'; text: Run[]; limit: number; align: 'left' | 'center' | 'right'; background: number; shadow?: boolean }));
-type Wear = 'head' | 'chest' | 'legs' | 'feet' | 'main' | 'off';
 export const MAX_THINGS = 50000;
 
 /* ---------- Lesen aus NBT ---------- */
@@ -52,12 +51,12 @@ function patternsOf(v: Nbt | undefined, old: boolean): [string, string][] | unde
   return out.length ? out.slice(0, 16) : undefined;
 }
 /** Kennung des Skins aus den Daten eines Spielerkopfes: die Prüfsumme in der Adresse bei Mojang. */
-function skinOf(v: Nbt | undefined): string | undefined {
+function profileOf(v: Nbt | undefined): string {
   const o = obj(v), props = o?.properties ?? o?.Properties, old = list(obj(props)?.textures), now = list(props).find((p) => str(obj(p)?.name) === 'textures');
-  const value = str(obj(old[0])?.Value ?? obj(old[0])?.value) || str(obj(now)?.value);
-  if (!value) return undefined;
-  try { return atob(value).match(/textures\.minecraft\.net\/texture\/([0-9a-f]{32,80})/i)?.[1].toLowerCase(); } catch { return undefined; }
+  try { return atob(str(obj(old[0])?.Value ?? obj(old[0])?.value) || str(obj(now)?.value)); } catch { return ''; }
 }
+const skinOf = (v: Nbt | undefined): string | undefined => profileOf(v).match(/textures\.minecraft\.net\/texture\/([0-9a-f]{32,80})/i)?.[1].toLowerCase();
+const isSlim = (v: Nbt | undefined) => /"model"\s*:\s*"slim"/.test(profileOf(v)) || str(obj(v)?.model) === 'slim';
 
 /** Item-Stapel in den Formaten vor und nach 1.20.5. */
 export function readItem(v: Nbt | undefined, old = false): Item | undefined {
@@ -148,7 +147,7 @@ export function readEntity(d: NbtObject, at: Vec3, old = false): Thing | null {
       if (!text.length || opacity < 26) return null;
       return { ...base, show: 'text', text, limit: num(d.line_width, 200), align: align === 'left' || align === 'right' ? align : 'center', background: on(d.default_background) ? 0x40000000 : num(d.background, 0x40000000) >>> 0, ...(on(d.shadow) && { shadow: true }) };
     }
-    default: return null;
+    default: return readMob(id, d, at, { num, str, obj, list, item, state: stateOrigin, dye: (n) => dyeAt(n, false), skin: skinOf, slim: isSlim });
   }
 }
 /** Zahlenlisten als gewöhnliche Listen */
@@ -163,7 +162,8 @@ export function skinsOf(things: Thing[]): string[] {
   for (const t of things) {
     if (t.kind === 'block') { if (t.skin) out.add(t.skin); t.items?.forEach(add); }
     if (t.kind === 'frame' || t.kind === 'item' || (t.kind === 'display' && t.show === 'item')) add(t.item);
-    if (t.kind === 'stand') Object.values(t.wear).forEach(add);
+    if (t.kind === 'mob' && t.skin) out.add(t.skin);
+    if (t.kind === 'stand' || t.kind === 'mob') Object.values(t.wear ?? {}).forEach(add);
   }
   return [...out].filter((s) => /^[0-9a-f]{32,80}$/.test(s));
 }
@@ -171,7 +171,7 @@ export function skinsOf(things: Thing[]): string[] {
 export const skinAsset = (skin: string) => `head-${skin}`;
 /** Aus Projektdateien: Ort und Art müssen stimmen, alles andere wird beim Zeichnen geprüft. */
 export function readThings(v: unknown): Thing[] {
-  const kinds = ['block', 'frame', 'painting', 'item', 'stand', 'display'];
+  const kinds = ['block', 'frame', 'painting', 'item', 'stand', 'display', 'mob'];
   return (Array.isArray(v) ? v : []).filter((t): t is Thing => typeof t === 'object' && t !== null && kinds.includes((t as Thing).kind) && Array.isArray((t as Thing).at) && (t as Thing).at.length === 3 && (t as Thing).at.every((n) => Number.isFinite(n) && Math.abs(n) < 2000)).slice(0, MAX_THINGS);
 }
 
@@ -208,34 +208,6 @@ export async function blockExtras(env: Env, origin: string, t: BlockThing | unde
 /** Breite und Höhe der Gemälde des Spiels in Blöcken. */
 const ART: [string, string][] = [['1x1', 'alban aztec aztec2 bomb kebab meditative plant wasteland'], ['2x1', 'courbet pool sea creebet sunset'], ['1x2', 'graham wanderer prairie_ride'], ['2x2', 'bust match skull_and_roses stage void wither baroque humble earth fire water wind'], ['4x2', 'fighters changing finding lowmist passage'],
   ['3x3', 'bouquet cavebird cotan endboss fern owlemons sunflowers tides dennis'], ['4x3', 'donkey_kong skeleton'], ['3x4', 'backyard pond'], ['4x4', 'burning_skull pigscene pointer orb unpacked']];
-
-const MADE_OF: Record<string, string> = { golden: 'gold', turtle: 'turtle_scute' };
-const SLOT_FILE: Record<string, [string, string]> = { head: ['humanoid', 'layer_1'], chest: ['humanoid', 'layer_1'], legs: ['humanoid_leggings', 'layer_2'], feet: ['humanoid', 'layer_1'] };
-/** Bilder einer getragenen Rüstung, null = das Item ist keine. */
-async function armorLayers(env: Env, item: Item, slot: 'head' | 'chest' | 'legs' | 'feet'): Promise<PixelImage[] | null> {
-  const made = item.id.replace(/^.*:/, '').match(/^(\w+?)_(helmet|chestplate|leggings|boots)$/)?.[1];
-  if (!item.asset && !made) return null;
-  const asset = item.asset ?? MADE_OF[made!] ?? made!, i = asset.indexOf(':'), ns = i < 0 ? 'minecraft' : asset.slice(0, i), name = asset.slice(i + 1), [folder, old] = SLOT_FILE[slot], dye = item.color !== undefined ? hex(item.color) : undefined, out: PixelImage[] = [];
-  const spaced = (s: string, path: string) => { const k = s.indexOf(':'), n = k < 0 ? 'minecraft' : s.slice(0, k); return `${n === 'minecraft' ? '' : `${n}:`}${path}${s.slice(k + 1)}`; };
-  const [info] = [...(await env.json(`${ns}/equipment/${name}.json`)), ...(await env.json(`${ns}/models/equipment/${name}.json`))] as { layers?: Record<string, { texture?: string; dyeable?: { color_when_undyed?: number } }[]> }[];
-  const layers = info?.layers?.[folder];
-  for (const l of Array.isArray(layers) ? layers : []) {
-    const plain = l.dyeable?.color_when_undyed;
-    if (l.dyeable && !dye && plain === undefined) continue;
-    const image = await env.face({ tex: spaced(String(l.texture), `entity/equipment/${folder}/`), ...(l.dyeable && { tint: dye ?? hex(plain!) }) });
-    if (image) out.push(image);
-  }
-  if (!out.length) {
-    const file = made === 'turtle' ? 'turtle' : name, leather = name === 'leather';
-    for (const [tex, tint] of [[`models/armor/${file}_${old}`, leather ? dye ?? ('#a06540' as const) : undefined], ...(leather ? [[`models/armor/${file}_${old}_overlay`, undefined] as const] : [])] as const) { const image = env.has(tex) ? await env.face({ tex, ...(tint && { tint }) }) : null; if (image) out.push(image); }
-  }
-  if (item.trim && out.length) {
-    const [stuff, pattern] = item.trim, find = async (names: string[]) => { const t = names.find(env.has); return t ? env.face({ tex: t }) : null; }, same = stuff === name;
-    const [mask, keys, colors] = await Promise.all([find([`trims/entity/${folder}/${pattern}`, `trims/models/armor/${pattern}${slot === 'legs' ? '_leggings' : ''}`]), find(KEY_TEXTURES), find([...(same ? paletteTextures(`${stuff}_darker`) : []), ...paletteTextures(stuff)])]);
-    if (mask && keys && colors) out.push(paintTrim(mask, readPalette(keys), readPalette(colors)));
-  }
-  return out.length ? out : null;
-}
 
 async function standPanels(env: Env, t: Extract<Thing, { kind: 'stand' }>): Promise<Panel[]> {
   const root = new Pose().move(...t.at).y(180 - t.yaw).scale(-1, -1, 1).move(0, -1.501, 0), out: Panel[] = [];
@@ -299,6 +271,7 @@ export async function drawThing(env: Env, t: Exclude<Thing, BlockThing>): Promis
       const list = await itemPanels(env, t.item, 'ground'), low = Math.min(...list.flatMap((q) => q.p.filter((_, i) => i % 3 === 1)));
       return { panels: list.length ? place(list, at.move(0, 0.1625 - low, 0).y(((t.at[0] * 37 + t.at[2] * 59) % 1) * 360)) : [] };
     }
+    case 'mob': return { panels: await mobPanels(env, t) };
     case 'stand': return { panels: await standPanels(env, t) };
     case 'display': {
       const shape = new Pose(); shape.m.fromArray(t.matrix);

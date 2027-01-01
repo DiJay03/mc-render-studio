@@ -1,4 +1,5 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
+import type { MobModels } from './mobModels';
 import { ModelBook } from './models';
 import type { Tex, Props } from './packBlocks';
 import { blankImage, overlayImage, tintImage, type PixelImage } from './pixels';
@@ -13,6 +14,8 @@ export interface Env {
   face: (t: Tex) => Promise<PixelImage | null>;
   /** Skin eines Kopfes nach seiner Kennung */
   skin: (id: string) => Promise<PixelImage | null>;
+  /** Körperformen aus der Minecraft-Datei */
+  mobs?: MobModels;
   /** Zeichen, die keine Schrift des Spiels hat */
   glyph?: (char: string) => PixelImage | null;
 }

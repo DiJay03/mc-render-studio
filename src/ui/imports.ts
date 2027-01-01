@@ -52,7 +52,7 @@ export async function insertBuild(name: string, { cells, size, unknown: guessed,
     ...(hollow ? ['Unsichtbare Blöcke tief im Inneren wurden weggelassen, damit die Ansicht flüssig bleibt.'] : []),
     ...(left.length ? [`Diese Entities kann das Programm noch nicht zeigen: ${left.slice(0, 12).map(([id, n]) => (n > 1 ? `${n} × ${id}` : id)).join(', ')}${left.length > 12 ? ' …' : ''}.`] : []),
     ...(steves ? [`${steves === 1 ? 'Ein Spielerkopf zeigt' : `${steves} Spielerköpfe zeigen`} Steve, weil der Skin nicht geladen werden konnte. Dafür ist im Windows-Programm eine Internetverbindung nötig.`] : []),
-    ...(things.length && !real ? ['Schrift auf Schildern, Köpfe, Item-Rahmen, Displays und Rüstungsständer erscheinen, sobald Minecraft unter „Texturen“ geladen ist.'] : []),
+    ...(things.length && !real ? ['Schrift auf Schildern, Köpfe, Item-Rahmen, Displays, Rüstungsständer und Tiere erscheinen, sobald Minecraft unter „Texturen“ geladen ist.'] : []),
   ];
   if (notes.length) alert(`„${node.name}“ wurde importiert (${size.join(' × ')} Blöcke). Hinweise:\n\n${notes.join('\n\n')}`);
 }

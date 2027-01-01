@@ -1,3 +1,4 @@
+import type { ClassFiles } from './mobModels';
 import { readZip, unzip, type ZipEntry } from './zip';
 
 /** Ein Minecraft-Texturepack (Java Edition). Texturen heißen wie im Spiel, z. B. „block/oak_planks“. */
@@ -10,6 +11,8 @@ export interface Pack {
   animated: Set<string>;
   read: (texture: string) => Promise<Uint8Array | null>;
   json: (path: string) => Promise<unknown>;
+  /** Programmcode, nur in der Datei des Spiels selbst */
+  code: ClassFiles | null;
 }
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -38,8 +41,8 @@ export async function openPack(bytes: Uint8Array): Promise<Pack> {
   const overlays = isObj(info.overlays) && Array.isArray(info.overlays.entries) ? info.overlays.entries.filter(isObj) : [];
   const roots = [inner, ...overlays.filter((o) => { const r = rangeOf(o); return typeof o.directory === 'string' && r && newest >= r[0] && newest <= r[1]; }).map((o) => `${inner}${o.directory}/`)];
   const textures = new Map<string, ZipEntry>(), data = new Map<string, ZipEntry>(), animated = new Set<string>();
-  // Farben der Biome stehen bei den Spieldaten, nicht bei den Texturen.
-  for (const n of names) if (n.startsWith(`${inner}data/`) && /^[^/]+\/worldgen\/biome\/.+\.json$/.test(n.slice(inner.length + 5))) data.set(n.slice(inner.length + 5), files.get(n)!);
+  // Farben der Biome und Rassen der Tiere stehen bei den Spieldaten, nicht bei den Texturen.
+  for (const n of names) if (n.startsWith(`${inner}data/`) && /^[^/]+\/(worldgen\/biome|\w+_variant)\/.+\.json$/.test(n.slice(inner.length + 5))) data.set(n.slice(inner.length + 5), files.get(n)!);
   for (const root of roots) {
     const base = `${root}assets/minecraft/textures/`, assets = `${root}assets/`;
     for (const n of names) {
@@ -56,6 +59,7 @@ export async function openPack(bytes: Uint8Array): Promise<Pack> {
   }
   return {
     description: plain(pack.description).trim(), textures, files: data, animated,
+    code: names.some((n) => n.endsWith('.class')) ? { names: names.filter((n) => n.endsWith('.class')), size: (n) => files.get(n)?.size ?? 0, read: async (n) => { const e = files.get(`${n}.class`); return e ? unzip(bytes, e) : null; } } : null,
     read: async (t) => { const e = textures.get(t); return e ? unzip(bytes, e) : null; },
     // Fehlerhafte Dateien zählen wie fehlende, dann gilt das Pack darunter.
     json: async (path) => { const e = data.get(path); try { return e ? JSON.parse(new TextDecoder().decode(await unzip(bytes, e)).replace(/^\uFEFF/, '')) as unknown : null; } catch { return null; } },

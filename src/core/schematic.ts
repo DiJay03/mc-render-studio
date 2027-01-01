@@ -36,7 +36,9 @@ export interface Region { size: [number, number, number]; origin: [number, numbe
 export interface Tagged { pos: number[]; data: NbtObject }
 
 /** Auch im Spiel unsichtbar oder leer */
-const QUIET = /^(marker|interaction|area_effect_cloud|item_display|block_display|text_display|armor_stand|item|ArmorStand|Item|player)$/;
+/** Mitfahrer stehen in ihrem Fahrzeug, mit eigenem Ort in der Welt. */
+const posOf = (d: NbtObject) => { const l = Array.isArray(d.Pos) ? d.Pos.map(Number) : []; return l.length === 3 && l.every(Number.isFinite) ? l : null; };
+const QUIET = /^(marker|interaction|area_effect_cloud|item_display|block_display|text_display|armor_stand|item|experience_orb|XPOrb|lightning_bolt|ArmorStand|Item|player)$/;
 /** Ab so vielen Blöcken entfallen die im Inneren, die niemand sieht. */
 const HOLLOW_FROM = 60000;
 const MAX_VOLUME = 120e6;
@@ -336,7 +338,7 @@ export function assemble(regions: Region[]): Schematic {
     const visit = (data: NbtObject, at: Vec3, depth: number) => {
       const id = String(data.id ?? data.Id ?? '').replace('minecraft:', ''), thing = things.length < MAX_THINGS ? readEntity(data, at, old) : null;
       if (thing) things.push(thing); else if (id && !QUIET.test(id)) skipped[id] = (skipped[id] ?? 0) + 1;
-      if (depth < 8) for (const p of tags(data.Passengers)) visit({ ...p }, at, depth + 1);
+      if (depth < 8) for (const p of tags(data.Passengers)) { const from = posOf(data), to = posOf(p), by = from && to ? to.map((n, i) => n - from[i]) : [0, 0, 0]; visit({ ...p }, by.every((n) => Math.abs(n) < 8) ? at.map((n, i) => n + by[i]) as Vec3 : at, depth + 1); }
     };
     for (const { pos, data } of entities) { if (buried((Math.floor(pos[1]) * l + Math.floor(pos[2])) * w + Math.floor(pos[0]))) continue; const at = local(pos); if (at.every((v) => Math.abs(v) < 2000)) visit(data, at, 0); }
   }
