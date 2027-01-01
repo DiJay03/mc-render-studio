@@ -144,8 +144,8 @@ export const EDGES = /* glsl */ `
   }
   /** Läuft der Umriss wenigstens in eine Richtung weiter? Kurze Stummel an Ärmelecken leuchten sonst als Punkt. */
   bool carriesOn(vec3 P, vec3 N, vec3 H, vec2 away, float px, float eps) {
-    vec3 T = normalize(cross(N, H)) * 0.045;
-    if (0.045 * perBlock(P) < 2.0) return true;
+    vec3 T = normalize(cross(N, H)) * 0.027; // kürzer als ein halber Skin-Pixel, damit auch ein einzelner zählt
+    if (0.027 * perBlock(P) < 2.0) return true;
     // Die Richtung des Umrisses ist nur ungefähr bekannt, deshalb mit etwas Abstand nach innen und außen.
     vec2 pad = away * uTexel * 0.018 * perBlock(P);
     for (int i = 0; i < 2; i++) {
@@ -207,9 +207,36 @@ export const EDGES = /* glsl */ `
     if (dot(wall, wall) > 0.5) away -= wall * max(dot(away, wall), 0.0);
     else away += beside;
     if (dot(away, away) < 0.05) return;
-    vec3 H = behindEdge(P, N, normalize(away));
-    float rim = max(facesSun(N, H), smoothstep(0.3, 0.55, dot(H, uSunView))) * smoothstep(0.015, 0.03, drop) * smoothstep(0.0, 0.3, lit(info.z));
-    if (rim > 0.01 && carriesOn(P, N, H, normalize(away), inside, eps)) { glow = max(glow, rim); line *= 1.0 - rim * min(1.0, uHighlight * 2.0); }
+    float shade = smoothstep(0.015, 0.03, drop) * smoothstep(0.0, 0.3, lit(info.z)), rim = 0.0;
+    away = normalize(away);
+    // Acht Richtungen schätzen den Umriss nur grob, und eine schiefe Schätzung ließe die Schattenseite flimmern. Ein feiner Kreis misst nach.
+    if (shade > 0.01 && dot(wall, wall) < 0.5 && dot(beside, beside) < 0.05) {
+      vec2 sum = vec2(0.0);
+      int hits = 0;
+      for (int i = 0; i < 24; i++) {
+        float a = float(i) * 0.2617993878 + turn, above;
+        vec2 dir = vec2(cos(a), sin(a));
+        if (dropAt(vUv + dir * uTexel * (inside + 2.0), P, N, eps, above) > 0.0) { sum += dir; hits++; }
+      }
+      // Mehr als ein Halbkreis heißt Ecke.
+      if (hits > 0 && hits <= 12 && dot(sum, sum) > 0.5) away = normalize(sum);
+    }
+    // Genau auf einer Ecke zeigt away schräg zwischen beide Kanten. Dann zählt die hellere von ihnen, sonst bliebe dort eine dunkle Naht.
+    for (int i = 0; i < 3 && shade > 0.01; i++) {
+      vec2 to = i == 0 ? away : vec2(away.x - away.y, away.x + away.y) * 0.70710678;
+      if (i == 2) to = vec2(to.y, -to.x);
+      float above;
+      if (i > 0 && dropAt(vUv + to * uTexel * (inside + 0.5), P, N, eps, above) <= 0.0) continue;
+      vec3 H = behindEdge(P, N, to);
+      float lightened = max(facesSun(N, H), smoothstep(0.3, 0.55, dot(H, uSunView)));
+      if (i > 0 && lightened <= rim) continue;
+      if (!carriesOn(P, N, H, to, inside, eps)) continue;
+      rim = lightened;
+      if (i == 0) break; // gerade Kante, keine Ecke
+    }
+    rim *= shade;
+    glow = max(glow, rim);
+    line *= 1.0 - smoothstep(0.0, 0.35, rim) * min(1.0, uHighlight * 2.0);
   }
 
   vec3 lines(vec4 color, float depth) {
