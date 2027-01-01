@@ -158,10 +158,10 @@ export const EDGES = /* glsl */ `
     }
     return false;
   }
-  /** Linien, wenn sie der Sonne folgen. Die dunkle Kontur bleibt rundherum, die Lichtlinie liegt schmal innen daneben. Sucht die ganze Linienbreite ab statt nur ihren Rand, und dreht die Suche von Teilbild zu Teilbild.
+  /** Linien, wenn sie der Sonne folgen. Auf der Sonnenseite liegt die Lichtlinie ganz außen am Rand und ersetzt dort die dunkle Kontur. Sucht die ganze Linienbreite ab statt nur ihren Rand, und dreht die Suche von Teilbild zu Teilbild.
    *  So bleiben Linien auch an schmalen Stellen geschlossen und werden glatt. */
   void sunLines(vec4 info, vec3 P, vec3 N, float eps, inout float line, inout float glow, inout vec3 bright, inout vec2 outward) {
-    float turn = fract(float(uSeed) * 0.6180339887) * 0.7853981634, wide = uHighlightWidth, inside = uOutlineWidth + max(0.8 * wide, 1.0), best = 0.0, drop = 0.0;
+    float turn = fract(float(uSeed) * 0.6180339887) * 0.7853981634, wide = uHighlightWidth, inside = max(uOutlineWidth, wide), best = 0.0, drop = 0.0;
     int rings = int(clamp(ceil(inside / 1.5), 1.0, 4.0)), nearest = 99;
     vec2 away = vec2(0.0), beside = vec2(0.0), across = vec2(0.0), at = vUv;
     vec3 Qb = P, Mb = N;
@@ -191,13 +191,14 @@ export const EDGES = /* glsl */ `
         vec4 iq = texture2D(tInfo, q);
         vec3 Q = viewPos(q, d), M = octDecode(iq.xy);
         if (dot(N, M) >= 0.95 || dot(N, Q - P) >= eps || dot(M, P - Q) >= eps) continue;
-        float hit = facesSun(N, M) * smoothstep(0.0, 0.3, max(lit(info.z), lit(iq.z)));
+        float hit = facesSun(N, M) * smoothstep(0.0, 0.3, lit(info.z));
         across += dir * hit;
         if (hit > best) { best = hit; Qb = Q; Mb = M; at = q; }
         if (hit > 0.0) bright = max(bright, texture2D(tColor, q).rgb);
       }
     }
-    if (thin) return;
+    // Was von der Sonne weg zeigt, bekommt kein Licht, auch nicht an seinen Rändern.
+    if (thin || dot(N, uSunView) < 0.02) return;
     if (best > 0.01 && dot(across, across) > 1e-4 && !slimFace(Qb, Mb, N) && !slimFace(P, N, Mb)) glow = max(glow, best * openFace(at, Qb, Mb, normalize(across)));
     // Umriss. Böden bleiben außen vor, sonst leuchtet der Horizont.
     if (info.a < 0.75 || dot(away, away) < 0.05) return;
@@ -207,10 +208,8 @@ export const EDGES = /* glsl */ `
     else away += beside;
     if (dot(away, away) < 0.05) return;
     vec3 H = behindEdge(P, N, normalize(away));
-    float rim = max(facesSun(N, H), smoothstep(0.3, 0.55, dot(H, uSunView))) * (dot(N, uSunView) > 0.02 ? smoothstep(0.015, 0.03, drop) : smoothstep(0.04, 0.08, drop));
-    // Im Schatten leuchtet nichts. Zeigt die Fläche selbst von der Sonne weg, zählt nur die dahinter.
-    if (dot(N, uSunView) > 0.02) rim *= smoothstep(0.0, 0.3, lit(info.z));
-    if (rim > 0.01 && carriesOn(P, N, H, normalize(away), inside, eps)) glow = max(glow, rim);
+    float rim = max(facesSun(N, H), smoothstep(0.3, 0.55, dot(H, uSunView))) * smoothstep(0.015, 0.03, drop) * smoothstep(0.0, 0.3, lit(info.z));
+    if (rim > 0.01 && carriesOn(P, N, H, normalize(away), inside, eps)) { glow = max(glow, rim); line *= 1.0 - rim * min(1.0, uHighlight * 2.0); }
   }
 
   vec3 lines(vec4 color, float depth) {
