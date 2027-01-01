@@ -4,7 +4,7 @@ Lokaler 3D-Editor und Renderer für Minecraft-Szenen. Version 2.0.
 
 ## Windows-Programm
 
-`MC-Render-Studio-Setup-2.6.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
+`MC-Render-Studio-Setup-2.7.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
 
 - **„Der Computer wurde durch Windows geschützt“:** Das Programm ist nicht signiert, deshalb kennt Windows es nicht. „Weitere Informationen“ > „Trotzdem ausführen“.
 - **Bisher im Browser gearbeitet?** Projektdateien lassen sich normal öffnen. Eigene Posen, Looks und Kameras im Browser über „Exportieren“ sichern und im Programm importieren.
@@ -39,7 +39,7 @@ Empfohlen sind Chrome oder Edge: Dort speichert Strg+S direkt in die geöffnete 
 1. **Skin laden:** Skin-PNG auf das Fenster ziehen, während die Figur ausgewählt ist.
 2. **Pose wählen:** Figur anklicken, rechts zum Beispiel „Radfahren“ wählen und einzelne Körperteile nachdrehen.
 3. **Modell dazustellen:** `.bbmodel` auf das Fenster ziehen und unter „Hängt an“ an eine Hand hängen.
-4. **Minecraft-Welt laden (wenn gewünscht):** `.schem`, `.schematic` oder `.litematic` auf das Fenster ziehen.
+4. **Minecraft-Map laden (wenn gewünscht):** `.bp`, `.schem`, `.schematic` oder `.litematic` auf das Fenster ziehen.
 5. **Look und Hintergrund:** Esc drücken, dann rechts unter „Umgebung“ und „Look“ auswählen.
 6. **Kamera:** C drücken, ziehen und mit dem Mausrad fahren, bis der Ausschnitt stimmt.
 7. **Export:** Strg+E, Größe und Qualität wählen, „PNG speichern“.
@@ -91,7 +91,14 @@ Regler: ziehen, mit den Pfeiltasten in kleinen Schritten ändern, Doppelklick st
 - **3D oder flach:** bei Items und Pflanzen unter „Form“.
 - **Biom:** bestimmt bei Bauten die Farbe von Gras und Laub.
 - **Weitergeben:** Bauten merken sich nur, welches Pack sie benutzen. Fehlt es, erscheinen die eingebauten Texturen und eine Meldung.
-- **Grenzen:** Eigene 3D-Modelle eines Packs werden nicht benutzt. Truhen, Schilder, Betten und ähnliche Blöcke behalten die eingebaute Zeichnung.
+- **Modelle:** Bei Bauten mit „Darstellung: Wie in Minecraft“ gelten auch eigene Blockstates und 3D-Modelle des Packs. Was im Pack fehlt, kommt aus Minecraft.
+
+## Minecraft-Dateien
+
+- **Wozu:** Modelle, Blockstates und Texturen liest das Programm aus deiner eigenen Minecraft-Installation (Java Edition ab 1.13). Mitgeliefert wird davon nichts. Die Dateien bleiben auf deinem Rechner und kommen in kein Projekt.
+- **Windows-Programm:** Beim ersten Laden einer Map nimmt es die neueste installierte Version. Eine andere wählst du unter „Texturen“ > „Minecraft“ > „Version“. Gesucht wird in den Ordnern von Minecraft Launcher, CurseForge, Modrinth App, Prism Launcher, PolyMC und MultiMC.
+- **Browser oder nichts gefunden:** „Minecraft-Datei wählen (.jar)“, zum Beispiel `%APPDATA%\.minecraft\versions\1.21.4\1.21.4.jar`, oder die Datei ins Fenster ziehen.
+- **Welche Version:** mindestens die, in der die Map gebaut wurde. Sonst kennt das Spiel neuere Blöcke nicht, und dort steht Stein.
 
 ## Speichern und Sicherung
 
@@ -147,10 +154,13 @@ Regler: ziehen, mit den Pfeiltasten in kleinen Schritten ändern, Doppelklick st
 
 ## Minecraft-Schematics
 
-- **Importieren:** Datei ins Fenster ziehen oder „Hinzufügen“ > „Minecraft-Schematic …“. Gelesen werden `.schem` (WorldEdit ab 1.13), `.schematic` (WorldEdit und MCEdit bis 1.12), `.litematic` (Litematica) und `.nbt` (Konstruktionsblock).
+- **Importieren:** Datei ins Fenster ziehen oder „Hinzufügen“ > „Minecraft-Map (.bp, .schem) …“. Gelesen werden `.bp` (Blaupausen von Axiom), `.schem` (WorldEdit ab 1.13), `.schematic` (WorldEdit und MCEdit bis 1.12), `.litematic` (Litematica) und `.nbt` (Konstruktionsblock).
 - **Platzierung:** Die Figur steht danach auf einem freien, ebenen Platz des Baus. Der flache Boden der Szene wird dabei ausgeblendet; das Auge in der Szene-Liste holt ihn zurück.
   Anderer Platz: Bau auswählen, mit G waagerecht verschieben, dann „Höhe an Figur anpassen“.
-- **Aussehen:** Treppen, Stufen, Zäune, Mauern, Scheiben, Türen, Falltüren, Fackeln, Laternen, Teppiche, Schnee, Pflanzen und liegende Stämme behalten ihre Form.
+- **Wie in Minecraft:** Mit geladenen Minecraft-Dateien hat jeder Block sein echtes Modell in seinem Blockstate, dazu Wasser und Lava mit richtigen Höhen, Strömung und gefluteten Blöcken. Unter „Objekt“ > „Darstellung“ lässt sich das umstellen.
+  Bauten aus älteren Projekten bitte einmal neu importieren, denn dort sind nicht alle Blockstates gespeichert.
+- **Noch nicht dabei:** Köpfe, Banner und andere Blöcke, die das Spiel ohne Modelldatei zeichnet; Truhen und Shulker-Kisten haben eine einfache Form. Entities und die Biome der Map werden noch nicht gelesen.
+- **Vereinfacht, ohne Minecraft-Dateien:** Treppen, Stufen, Zäune, Mauern, Scheiben, Türen, Falltüren, Fackeln, Laternen, Teppiche, Schnee, Pflanzen und liegende Stämme behalten ihre Form.
   Ohne Texturepack sind die Texturen eigene, denn die Originale darf das Programm nicht mitliefern. Schilder, Banner, Köpfe, Schienen, Knöpfe und Redstone-Leitungen fehlen.
 - **Unbekannte Blöcke**, etwa aus Mods, werden Stein. Eine Meldung nennt ihre Namen.
 - **Größe:** bis 512 × 256 × 512 Blöcke und 400 000 sichtbare. Bei großen Bauten fallen verdeckte Blöcke im Inneren weg. Am besten nur den Ausschnitt speichern, den die Kamera sieht.

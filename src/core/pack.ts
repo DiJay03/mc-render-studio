@@ -4,9 +4,12 @@ import { readZip, unzip, type ZipEntry } from './zip';
 export interface Pack {
   description: string;
   textures: Map<string, ZipEntry>;
+  /** Blockstates und Modelle aller Namensräume, z. B. „minecraft/models/block/stone.json“. */
+  files: Map<string, ZipEntry>;
   /** Hat die Textur eine Beschreibung ihrer Animation? Dann zählt nur das erste Bild. */
   animated: Set<string>;
   read: (texture: string) => Promise<Uint8Array | null>;
+  json: (path: string) => Promise<unknown>;
 }
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -34,16 +37,27 @@ export async function openPack(bytes: Uint8Array): Promise<Pack> {
   // Zusatzordner für bestimmte Spielversionen: Es gilt die neueste Version, die das Pack kennt.
   const overlays = isObj(info.overlays) && Array.isArray(info.overlays.entries) ? info.overlays.entries.filter(isObj) : [];
   const roots = [inner, ...overlays.filter((o) => { const r = rangeOf(o); return typeof o.directory === 'string' && r && newest >= r[0] && newest <= r[1]; }).map((o) => `${inner}${o.directory}/`)];
-  const textures = new Map<string, ZipEntry>(), animated = new Set<string>();
+  const textures = new Map<string, ZipEntry>(), data = new Map<string, ZipEntry>(), animated = new Set<string>();
   for (const root of roots) {
-    const base = `${root}assets/minecraft/textures/`;
+    const base = `${root}assets/minecraft/textures/`, assets = `${root}assets/`;
     for (const n of names) {
-      if (!n.startsWith(base)) continue;
+      if (!n.startsWith(assets)) continue;
+      if (!n.startsWith(base)) {
+        const [, space, kind, rest] = n.slice(assets.length).match(/^([^/]+)\/(blockstates|models|textures)\/(.+)$/) ?? [];
+        if (kind === 'textures') { if (rest.endsWith('.png')) textures.set(`${space}:${rest.slice(0, -4)}`, files.get(n)!); else if (rest.endsWith('.png.mcmeta')) animated.add(`${space}:${rest.slice(0, -11)}`); }
+        else if (kind && rest.endsWith('.json')) data.set(n.slice(assets.length), files.get(n)!);
+        continue;
+      }
       if (n.endsWith('.png')) textures.set(n.slice(base.length, -4), files.get(n)!);
       else if (n.endsWith('.png.mcmeta')) animated.add(n.slice(base.length, -11));
     }
   }
-  return { description: plain(pack.description).trim(), textures, animated, read: async (t) => { const e = textures.get(t); return e ? unzip(bytes, e) : null; } };
+  return {
+    description: plain(pack.description).trim(), textures, files: data, animated,
+    read: async (t) => { const e = textures.get(t); return e ? unzip(bytes, e) : null; },
+    // Fehlerhafte Dateien zählen wie fehlende, dann gilt das Pack darunter.
+    json: async (path) => { const e = data.get(path); try { return e ? JSON.parse(new TextDecoder().decode(await unzip(bytes, e)).replace(/^\uFEFF/, '')) as unknown : null; } catch { return null; } },
+  };
 }
 
 /** Verweis auf ein Pack in Projekten: Prüfsumme und Name, damit ein fehlendes Pack benannt werden kann. */

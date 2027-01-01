@@ -9,11 +9,13 @@ export interface Schematic {
   /** Breite, Höhe und Tiefe in Blöcken, ohne leeren Rand. */
   size: [number, number, number];
   count: number;
-  /** Namen, für die Stein eingesetzt wurde. */
+  /** Namen, für die ohne die Modelle des Spiels Stein steht. */
   unknown: string[];
   /** Unsichtbare Blöcke im Inneren wurden weggelassen. */
   hollow: boolean;
 }
+/** Unsichtbares, auch im Spiel */
+const NOTHING = /^(minecraft:)?(air|cave_air|void_air|structure_void|barrier|light|moving_piston|undefined)$/;
 type State = { name: string; props: Record<string, string> };
 /** Ein Quader voller Blöcke. `at` liefert die Nummer in `states`, Reihenfolge x, dann z, dann y. */
 interface Region { size: [number, number, number]; origin: [number, number, number]; states: State[]; at: ArrayLike<number> }
@@ -121,19 +123,58 @@ function readStructure(root: NbtObject): Region {
   return { size, origin: [0, 0, 0], states, at };
 }
 
-/** Liest .schem, .schematic, .litematic und .nbt. Der Bau steht danach mittig auf Höhe 0. */
+const AXIOM = 0x0ae5bb36;
+/** Blaupause von Axiom (.bp): Kopf, Vorschaubild, dann die Blöcke in Würfeln zu 16³. Biome stehen nicht darin. */
+function axiomBlocks(file: Uint8Array): Uint8Array {
+  const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
+  let at = 4;
+  const next = () => { if (at + 4 > file.length) throw broken(); const n = view.getInt32(at); at += 4; if (n < 0 || at + n > file.length) throw broken(); at += n; return file.subarray(at - n, at); };
+  next(); next();
+  return next();
+}
+/** Auch ohne Leerzeichen-Blöcke: `structure_void` und `void_air` bedeuten „hier nichts setzen“. */
+function readAxiom(root: NbtObject): Region[] {
+  const list = (Array.isArray(root.BlockRegion) ? root.BlockRegion : []).map((v) => {
+    const r = obj(v), box = obj(r?.BlockStates), palette = box?.palette, data = box?.data;
+    if (!r || !Array.isArray(palette) || !palette.length) throw broken();
+    const states = palette.map((s): State => ({ name: String(obj(s)?.Name), props: propsOf(obj(s)?.Properties) })), at = new Uint16Array(4096);
+    if (data instanceof BigUint64Array) {
+      const bits = Math.max(4, Math.ceil(Math.log2(states.length))), each = Math.floor(64 / bits), mask = BigInt(2 ** bits - 1);
+      if (data.length * each < 4096) throw broken();
+      for (let i = 0; i < 4096; i++) at[i] = Number((data[Math.floor(i / each)] >> BigInt((i % each) * bits)) & mask);
+    } else if (states.length > 1) throw broken();
+    return { pos: [int(r.X), int(r.Y), int(r.Z)], states, at };
+  });
+  if (!list.length) return [];
+  const lo = [0, 1, 2].map((k) => list.reduce((m, r) => Math.min(m, r.pos[k]), Infinity)), hi = [0, 1, 2].map((k) => list.reduce((m, r) => Math.max(m, r.pos[k]), -Infinity));
+  const size = hi.map((v, k) => (v - lo[k] + 1) * 16) as Region['size'];
+  // Weit verstreute Würfel bleiben einzeln, sonst wäre der gemeinsame Bereich riesig.
+  if (size[0] * size[1] * size[2] > 60e6) return list.map((r) => ({ size: [16, 16, 16], origin: r.pos.map((v, k) => (v - lo[k]) * 16) as Region['origin'], states: r.states, at: r.at }));
+  const n = volumeOf(size), at = new Uint32Array(n), states: State[] = [{ name: 'air', props: {} }], index = new Map<string, number>();
+  for (const r of list) {
+    const ids = r.states.map((s) => { const key = s.name + JSON.stringify(s.props); let i = index.get(key); if (i === undefined) index.set(key, (i = states.push(s) - 1)); return i; });
+    const [x0, y0, z0] = r.pos.map((v, k) => (v - lo[k]) * 16);
+    for (let y = 0, i = 0; y < 16; y++) for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++, i++) at[((y0 + y) * size[2] + z0 + z) * size[0] + x0 + x] = ids[r.at[i]];
+  }
+  return [{ size, origin: [0, 0, 0], states, at }];
+}
+
+/** Liest .schem, .schematic, .litematic, .nbt und .bp. Der Bau steht danach mittig auf Höhe 0. */
 export async function parseSchematic(file: Uint8Array): Promise<Schematic> {
-  let root = parseNbt(await unpack(file));
+  const axiom = file.length > 16 && new DataView(file.buffer, file.byteOffset).getUint32(0) === AXIOM;
+  let root = parseNbt(await unpack(axiom ? axiomBlocks(file) : file));
   root = obj(root.Schematic) ?? root;
   if (root.Materials === 'Pocket') throw new Error('Schematics der Pocket Edition werden nicht unterstützt.');
-  const regions = root.Regions ? readLitematic(root) : root.palette || root.palettes ? [readStructure(root)] : obj(root.Blocks) || root.BlockData ? [readSponge(root)] : root.Blocks ? [readLegacy(root)] : null;
-  if (!regions?.length) throw new Error('Darin stehen keine Blöcke. Unterstützt werden .schem, .schematic, .litematic und .nbt.');
+  const regions = axiom ? readAxiom(root) : root.Regions ? readLitematic(root) : root.palette || root.palettes ? [readStructure(root)] : obj(root.Blocks) || root.BlockData ? [readSponge(root)] : root.Blocks ? [readLegacy(root)] : null;
+  if (!regions?.length) throw new Error('Darin stehen keine Blöcke. Unterstützt werden .schem, .schematic, .litematic, .nbt und .bp.');
 
   const unknown = new Set<string>(), min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
   const parts = regions.map((r) => {
-    const blocks = r.states.map((s) => { const t = translate(s.name, s.props); const origin = originOf(s.name, s.props);
+    const blocks = r.states.map((s) => { let t = translate(s.name, s.props); const origin = originOf(s.name, s.props);
+      // Was hier keine eigene Form hat, erscheint mit den Modellen des Spiels.
+      if (!t.block && isOrigin(origin) && !NOTHING.test(s.name)) t = { ...t, block: 'stone|n' };
       // Der Name im Spiel bleibt am Block, damit ein Texturepack später die passenden Bilder findet.
-      return { ...t, block: t.block && isOrigin(origin) ? `${t.block}${t.block.includes('|') ? '' : '|'}|${origin}` : t.block, name: s.name, solid: !!t.block && !/\|[bx]|^(glass|ice|water)/.test(t.block) }; });
+      return { ...t, block: t.block && isOrigin(origin) ? `${t.block}${t.block.includes('|') ? '' : '|'}|${origin}` : t.block, name: s.name, solid: !!t.block && t.known && !/\|[bxn]|^(glass|ice|water)/.test(t.block) }; });
     const [w, h, l] = r.size, used = new Uint8Array(blocks.length + 1);
     for (let y = 0, i = 0; y < h; y++) for (let z = 0; z < l; z++) for (let x = 0; x < w; x++, i++) {
       if (!blocks[r.at[i]]?.block) continue;

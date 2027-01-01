@@ -1,8 +1,9 @@
 import { useEffect, useMemo } from 'react';
 import { DoubleSide, Object3D, type BufferGeometry } from 'three';
-import { blockDef, buildAtlas, buildBlocks, cellBox, materialOf } from '../core/blocks';
+import { blockDef, buildAtlas, buildBlocks, cellBox, materialOf, NO_GAME } from '../core/blocks';
 import { buildEffect, effectOf, effectSprites, isSolid } from '../core/effects';
 import { buildShaft } from '../core/shaft';
+import { useGameImages } from '../ui/game';
 import { useBlockImages, useFrames } from '../ui/packs';
 import type { SceneNode, Vec3 } from '../core/nodes';
 import type { PixelImage } from '../core/pixels';
@@ -11,7 +12,7 @@ import { useStore } from '../core/store';
 import { CONTENT } from '../render/layers';
 import { passShape } from '../render/LookMaterial';
 import { useItemImage, useItemImages } from '../ui/items';
-import { col, flag, num, Outline, Pixels, Sprites, UNLIT, useEdging } from './parts';
+import { col, flag, noRaycast, num, Outline, Pixels, Sprites, UNLIT, useEdging } from './parts';
 
 type Props = { node: SceneNode; selected: boolean };
 const FLAT = { LOOK_FLAT: '' }, PLAIN = { LOOK_PLAIN: '' }, SKY_BODY = { ...UNLIT, LOOK_SKY: '' }, SKY_CLOUD = { ...FLAT, LOOK_SKY: '' };
@@ -25,24 +26,32 @@ export function Blocks({ node, selected }: Props) {
   const kinds = useMemo(() => [...new Set(Object.values(cells))].sort(), [cells]), kindKey = kinds.join();
   const used = useMemo(() => [...new Set(kinds.map(materialOf))].sort(), [kindKey]);
   const packed = useBlockImages(node.props.pack as string, node.props.biome as string, kinds);
+  const real = useGameImages(node.props.models === 'game', node.props.pack as string, node.props.biome as string, kinds);
   const own = used.filter((m) => !blockDef(m) && assets[m]);
   const images = useItemImages(own.map((m) => assets[m].data));
   const key = `${used.join()}|${images.map((i) => (i ? 1 : 0)).join()}`;
-  const atlas = useMemo(() => buildAtlas(used, Object.fromEntries(own.flatMap((m, i) => (images[i] ? [[m, images[i] as PixelImage]] : []))), packed), [key, packed]);
+  const atlas = useMemo(() => buildAtlas(used, Object.fromEntries(own.flatMap((m, i) => (images[i] ? [[m, images[i] as PixelImage]] : []))), packed, real), [key, packed, real]);
   useEffect(() => () => atlas.texture.dispose(), [atlas]);
   const geometry = useMemo(() => buildBlocks(cells, atlas, variation), [cells, atlas, variation]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   const edging = useEdging(node.id);
   const box = cellBox(cells);
   if (!box) return selected ? <Outline min={[0, 0, 0]} max={[1, 1, 1]} /> : null;
+  const clear = real !== NO_GAME;
   const shared = { vertexColors: true, map: atlas.texture, defines: FLAT, ...edging };
   return (
     <>
       <mesh userData={BUILD_ON} geometry={geometry} layers={CONTENT} onBeforeRender={passShape} castShadow={flag(node, 'castShadow')} receiveShadow={flag(node, 'receiveShadow')}>
         <lookMaterial attach="material-0" {...shared} />
-        <lookMaterial attach="material-1" {...shared} transparent alphaTest={0.02} />
-        <lookMaterial attach="material-2" {...shared} glow={num(node, 'glow')} />
+        <lookMaterial attach="material-1" {...shared} transparent alphaTest={0.02} visible={!clear} />
+        <lookMaterial attach="material-2" {...shared} alphaTest={0.5} glow={num(node, 'glow')} />
+        <lookMaterial attach="material-3" {...shared} alphaTest={0.5} />
       </mesh>
+      {/* Im Spiel werfen Wasser und Glas keinen Schatten; den kann nur ein ganzes Objekt abschalten. */}
+      {clear && <mesh geometry={geometry} layers={CONTENT} onBeforeRender={passShape} receiveShadow={flag(node, 'receiveShadow')} raycast={noRaycast}>
+        {[0, 2, 3].map((i) => <lookMaterial key={i} attach={`material-${i}`} visible={false} />)}
+        <lookMaterial attach="material-1" {...shared} transparent alphaTest={0.02} />
+      </mesh>}
       {selected && !building && <Outline min={box.min} max={box.max} />}
     </>
   );

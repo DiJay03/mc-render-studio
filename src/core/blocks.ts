@@ -1,12 +1,13 @@
 import { BufferAttribute, BufferGeometry, DataTexture, NearestFilter, SRGBColorSpace } from 'three';
 import { hash, smooth } from './noise';
 import { blankImage, mix, rgb, type PixelImage } from './pixels';
-import { guessOrigin, type PackLook } from './packBlocks';
+import { guessOrigin, parseOrigin, type PackLook } from './packBlocks';
+import type { Quad } from './models';
 import type { Vec3 } from './nodes';
 
 /** Gesetzte Blöcke: „x,y,z“ → Material, wahlweise mit „|“ und Form. Block (0,0,0) reicht von 0 bis 1.
  *  Material: Vorlage aus BLOCKS, Verweis auf ein eigenes Bild oder ein Muster mit Farben wie „planks~7a5836“.
- *  Form: „b“ + Kisten zu je sechs Ziffern (0–g = 0–16), „x“ = gekreuzte Flächen, „ax“/„az“ = liegender Stamm.
+ *  Form: „b“ + Kisten zu je sechs Ziffern (0–g = 0–16), „x“ = gekreuzte Flächen, „ax“/„az“ = liegender Stamm, „n“ = nur mit den Modellen des Spiels sichtbar.
  *  Dahinter steht nach einem weiteren „|“ bei Blöcken aus Minecraft ihr Name im Spiel; damit findet ein Texturepack die richtigen Bilder. */
 export type Cells = Record<string, string>;
 export const MAX_CELLS = 400000;
@@ -189,7 +190,7 @@ export function blockDef(material: string): Omit<BlockDef, 'label'> | null {
   }
   return d;
 }
-export const isShape = (s: string) => /^(x|ax|az|b(?:[0-9a-g]{6}){1,9})$/.test(s);
+export const isShape = (s: string) => /^(x|n|ax|az|b(?:[0-9a-g]{6}){1,9})$/.test(s);
 
 const paint = (p: Paint): PixelImage => {
   const image = blankImage(16, 16);
@@ -210,16 +211,29 @@ export function blockFaces(block: string): PixelImage[] {
 type Kind = 'solid' | 'glass' | 'glow';
 /** Bilder aus einem Texturepack: je Seite eine oder mehrere Varianten. */
 export interface PackImages { look: PackLook; images: PixelImage[][] }
+/** Fläche aus einem Modell des Spiels samt fertig eingefärbtem Bild. */
+export interface GameQuad extends Quad { image: PixelImage }
+export interface GameModel { parts: { weight: number; quads: GameQuad[] }[][] }
+/** Ruhende Flüssigkeit, ganzes Bild der Strömung und der Ausschnitt für die Seiten. */
+export type FluidImages = [still: PixelImage, flow: PixelImage, side: PixelImage];
+export interface GameImages { models: Record<string, GameModel>; fluids: { water?: FluidImages; lava?: FluidImages } }
+export const NO_GAME: GameImages = { models: {}, fluids: {} };
+
+/** Welche der 16 × 16 Felder einer Blockseite bedeckt sind; `full` = alle. */
+interface Cover { rows: Uint16Array; full: boolean }
+interface BakedQuad { p: number[]; uv: number[]; n: readonly number[]; tile: number; part: number; /** Nummer in SIDES, wenn die Fläche genau auf dem Rand liegt */ side: number; cover: Cover | null }
+interface Baked { id: string; parts: { weight: number; quads: BakedQuad[] }[][]; /** Je Seite: undurchsichtig bedeckt, überhaupt bedeckt */ solid: (Cover | null)[]; any: (Cover | null)[] }
 export interface Atlas {
   texture: DataTexture; tile: Record<string, number>; cols: number; rows: number; size: number; kind: Record<string, Kind>;
   /** Blöcke mit Texturen aus einem Pack, nach Namen im Spiel. */
   pack: Record<string, { look: PackLook; tiles: number[][]; kind: Kind }>;
+  game: Record<string, Baked>; fluids: Partial<Record<'water' | 'lava', number[]>>;
 }
 const MAX_ATLAS = 8192;
 const seeThrough = (i: PixelImage) => i.data.some((v, k) => k % 4 === 3 && v < 250);
 
 /** Legt alle benutzten Bilder nebeneinander in eine Textur. `own` = eigene Bilder, die schon geladen sind. */
-export function buildAtlas(materials: string[], own: Record<string, PixelImage>, packed: Record<string, PackImages> = {}): Atlas {
+export function buildAtlas(materials: string[], own: Record<string, PixelImage>, packed: Record<string, PackImages> = {}, real: GameImages = NO_GAME): Atlas {
   const images: PixelImage[] = [], tile: Atlas['tile'] = {}, kind: Atlas['kind'] = {}, pack: Atlas['pack'] = {};
   for (const m of materials) {
     tile[m] = images.length;
@@ -233,8 +247,12 @@ export function buildAtlas(materials: string[], own: Record<string, PixelImage>,
     }
   }
   const at = new Map<PixelImage, number>(), clear = new Map<PixelImage, boolean>();
+  const tileFor = (i: PixelImage) => { let n = at.get(i); if (n === undefined) at.set(i, (n = images.push(i) - 1)); return n; };
+  const game: Atlas['game'] = {}, fluids: Atlas['fluids'] = {};
+  for (const [origin, m] of Object.entries(real.models)) game[origin] = bakeModel(origin, m, tileFor);
+  for (const k of ['water', 'lava'] as const) if (real.fluids[k]) fluids[k] = real.fluids[k].map(tileFor);
   for (const [name, p] of Object.entries(packed)) {
-    const tiles = p.images.map((list) => list.map((i) => { let n = at.get(i); if (n === undefined) { at.set(i, (n = images.push(i) - 1)); clear.set(i, seeThrough(i)); } return n; }));
+    const tiles = p.images.map((list) => list.map((i) => { if (!clear.has(i)) clear.set(i, seeThrough(i)); return tileFor(i); }));
     pack[name] = { look: p.look, tiles, kind: p.look.glow ? 'glow' : p.images.some((l) => l.some((i) => clear.get(i))) ? 'glass' : 'solid' };
   }
   const cols = Math.max(1, Math.ceil(Math.sqrt(images.length))), rows = Math.max(1, Math.ceil(images.length / cols));
@@ -250,7 +268,7 @@ export function buildAtlas(materials: string[], own: Record<string, PixelImage>,
   });
   const texture = new DataTexture(data, cols * size, rows * size);
   Object.assign(texture, { magFilter: NearestFilter, minFilter: NearestFilter, colorSpace: SRGBColorSpace, needsUpdate: true });
-  return { texture, tile, cols, rows, size, kind, pack };
+  return { texture, tile, cols, rows, size, kind, pack, game, fluids };
 }
 
 /** Ecken jeder Seite gegen den Uhrzeigersinn von außen, links unten beginnend. `face`: 0 oben, 1 Seite, 2 unten. */
@@ -264,6 +282,63 @@ const SIDES: { n: Vec3; face: number; c: Vec3[] }[] = [
 ];
 const UV = [[0, 0], [1, 0], [1, 1], [0, 1]];
 
+const layers = new WeakMap<PixelImage, 0 | 1 | 3>();
+/** 0 deckend, 1 durchscheinend, 3 mit Löchern. Ein paar weiche Randpixel machen ein Bild noch nicht durchscheinend. */
+function layerOf(i: PixelImage): 0 | 1 | 3 {
+  let l = layers.get(i);
+  if (l === undefined) {
+    let soft = 0, clear = 0;
+    for (let k = 3; k < i.data.length; k += 4) if (i.data[k] < 12) clear++; else if (i.data[k] < 244) soft++;
+    layers.set(i, (l = soft * 20 > i.data.length / 4 ? 1 : soft + clear ? 3 : 0));
+  }
+  return l;
+}
+/** Felder, die eine rechteckige Fläche auf der Blockseite bedeckt, null bei schrägen. */
+function coverOf(p: number[], axis: number): Cover | null {
+  const a = axis === 0 ? 2 : 0, b = axis === 1 ? 2 : 1, us = [0, 3, 6, 9].map((i) => p[i + a]), vs = [0, 3, 6, 9].map((i) => p[i + b]);
+  const [u0, u1, v0, v1] = [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)], edge = (v: number, x: number, y: number) => Math.abs(v - x) < 1e-5 || Math.abs(v - y) < 1e-5;
+  if (!us.every((u) => edge(u, u0, u1)) || !vs.every((v) => edge(v, v0, v1))) return null;
+  const rows = new Uint16Array(16);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if ((x + 0.5) / 16 > u0 && (x + 0.5) / 16 < u1 && (y + 0.5) / 16 > v0 && (y + 0.5) / 16 < v1) rows[y] |= 1 << x;
+  return { rows, full: rows.every((r) => r === 0xffff) };
+}
+const join = (list: Cover[]): Cover | null => {
+  if (!list.length) return null;
+  const rows = new Uint16Array(16);
+  for (const c of list) c.rows.forEach((r, i) => { rows[i] |= r; });
+  return { rows, full: rows.every((r) => r === 0xffff) };
+};
+const inside = (a: Cover, b: Cover | null) => !!b && (b.full || a.rows.every((r, i) => (r & ~b.rows[i]) === 0));
+const BRIGHT = /(^|[/_])(fire|flame|lava|magma|lit|glow)|_bulb_lit|lamp_on/;
+
+function bakeModel(origin: string, m: GameModel, tileFor: (i: PixelImage) => number): Baked {
+  const [id, props] = parseOrigin(origin), glows = props.lit ? props.lit === 'true' : GLOWING.test(id);
+  const parts = m.parts.map((part) => part.map(({ weight, quads }) => ({ weight, quads: quads.map((q): BakedQuad => {
+    const axis = q.n.findIndex((v) => Math.abs(v) > 0.9999), side = axis < 0 ? -1 : axis * 2 + (q.n[axis] > 0 ? 0 : 1), edge = side % 2 ? 0 : 1;
+    const flush = side >= 0 && [0, 3, 6, 9].every((i) => Math.abs(q.p[i + axis] - edge) < 1e-5), layer = q.sheer && layerOf(q.image) ? 1 : layerOf(q.image);
+    const lit = q.lit || (glows && (!props.lit || BRIGHT.test(q.tex.tex) || GLOWING.test(id)));
+    return { p: q.p, uv: q.uv, n: q.n, tile: tileFor(q.image), part: lit ? 2 : layer, side: flush ? side : -1, cover: flush ? coverOf(q.p, axis) : null };
+  }) })));
+  const first = parts.flatMap((p) => p[0].quads), on = (side: number, all: boolean) => join(first.flatMap((q, i) => (q.side === side && q.cover && (all || layerOf(m.parts.flatMap((p) => p[0].quads)[i].image) === 0) ? [q.cover] : [])));
+  return { id, parts, solid: [0, 1, 2, 3, 4, 5].map((s) => on(s, false)), any: [0, 1, 2, 3, 4, 5].map((s) => on(s, true)) };
+}
+/** Blöcke, die im Spiel Licht geben und ganz leuchten sollen. */
+const GLOWING = /^(glowstone|sea_lantern|shroomlight|.*froglight|jack_o_lantern|(.*_)?lantern|(soul_|redstone_|copper_)?(wall_)?torch|(soul_)?fire|end_rod|redstone_lamp|(.*_)?copper_bulb|beacon|nether_portal|magma_block|sea_pickle)$/;
+/** Gleiche Blöcke nebeneinander zeigen ihre Innenseiten nicht. */
+const MERGES = /(glass|glass_pane|_bars|^ice|frosted_ice|slime_block|honey_block|copper_grate|nether_portal|powder_snow|tripwire)$/;
+/** Pflanzen stehen im Spiel leicht versetzt. Beide Hälften hoher Pflanzen bleiben zusammen. */
+const LOOSE = /^(short_grass|grass|tall_grass|fern|large_fern|dandelion|golden_dandelion|torchflower|poppy|blue_orchid|allium|azure_bluet|.*_tulip|oxeye_daisy|cornflower|wither_rose|lily_of_the_valley|closed_eyeblossom|open_eyeblossom|sunflower|lilac|rose_bush|peony|pitcher_plant|bamboo|bamboo_sapling|pointed_dripstone|mangrove_propagule|hanging_roots|nether_sprouts|crimson_roots|warped_roots|warped_fungus|crimson_fungus|small_dripleaf|seagrass|bush|firefly_bush|(short|tall)_dry_grass)$/;
+/** Stehen im Spiel immer im Wasser, ohne es dazuzusagen. */
+const WET = /^(kelp|kelp_plant|seagrass|tall_seagrass|bubble_column|water)$/;
+/** Füllstand in Neunteln, 8 = Quelle oder fallend. */
+interface Fluid { kind: 'water' | 'lava'; amount: number; falls: boolean }
+function fluidOf(origin: string | null): Fluid | null {
+  if (!origin) return null;
+  const [id, p] = parseOrigin(origin);
+  if (id === 'water' || id === 'lava') { const l = Number(p.level) || 0; return { kind: id, amount: l === 0 || l >= 8 ? 8 : 8 - l, falls: l >= 8 }; }
+  return p.waterlogged === 'true' || WET.test(id) ? { kind: 'water', amount: 8, falls: false } : null;
+}
+
 /** Wächst beim Anhängen. Für große Bauten viel sparsamer als normale Listen. */
 class Floats {
   data = new Float32Array(1024);
@@ -276,21 +351,71 @@ class Floats {
 /** Was an einer Stelle steht, aufgelöst aus dem Text in Cells. */
 interface Look { material: string; kind: 'solid' | 'glass' | 'glow'; full: boolean; axis: number; cross: boolean; boxes: number[][] | null; turn: boolean; top: boolean; tile: number;
   /** Aus dem Texturepack: Bilder je Seite und Bildausschnitte für kleine Teile */
-  tiles: number[][] | null; parts?: PackLook['parts'] }
+  tiles: number[][] | null; parts?: PackLook['parts'];
+  /** Nach den Dateien des Spiels */
+  game?: Baked; fluid?: Fluid; loose?: boolean; empty?: boolean }
 function resolve(cell: string, atlas: Atlas): Look {
   const material = materialOf(cell), form = formOf(cell), def = blockDef(material), origin = originOfCell(cell), pack = origin ? atlas.pack[origin] : undefined;
   const boxes = form[0] === 'b' ? (form.slice(1).match(/.{6}/g) ?? []).map((b) => [...b].map((c) => parseInt(c, 17) / 16)) : null;
-  const axis = form === 'ax' ? 0 : form === 'az' ? 2 : 1;
+  const axis = form === 'ax' ? 0 : form === 'az' ? 2 : 1, game = origin ? atlas.game[origin] : undefined, wet = fluidOf(origin), fluid = wet && atlas.fluids[wet.kind] ? wet : undefined;
+  if (game?.parts.length || (fluid && material === fluid.kind)) return { material, kind: 'solid', full: false, axis, cross: false, boxes: null, turn: false, top: false, tile: 0, tiles: null, game: game?.parts.length ? game : undefined, fluid, loose: !!game && LOOSE.test(game.id), empty: !game?.parts.length };
+  const more = { fluid, empty: form === 'n' };
   if (pack) {
     const { look, tiles, kind } = pack, cross = !!look.cross;
-    return { material, kind, full: !boxes && !cross, axis, cross, boxes: cross ? null : boxes, turn: !!look.turn, top: look.turn === 'top', tile: 0, tiles, parts: look.parts };
+    return { material, kind, full: !boxes && !cross, axis, cross, boxes: cross ? null : boxes, turn: !!look.turn, top: look.turn === 'top', tile: 0, tiles, parts: look.parts, ...more };
   }
-  return { material, kind: atlas.kind[material], full: !boxes && form !== 'x', axis, cross: form === 'x', boxes, turn: !!def?.turn, top: !!def?.top, tile: atlas.tile[material], tiles: null };
+  return { material, kind: atlas.kind[material], full: !boxes && form !== 'x' && form !== 'n', axis, cross: form === 'x', boxes, turn: !!def?.turn, top: !!def?.top, tile: atlas.tile[material], tiles: null, ...more };
 }
 
-/** Nur sichtbare Seiten. Materialgruppen: 0 deckend, 1 durchscheinend, 2 leuchtend. `variation` 0–1 tönt jeden Block etwas anders. */
+type Put = (corner: number[], n: readonly number[], u: number, v: number, col: number, row: number) => void;
+/** Wasser und Lava mit den Höhen und der Strömung des Spiels. */
+function drawFluid(own: Look, f: Fluid, beside: (side: number) => Look | undefined, near: (x: number, y: number, z: number) => Look | undefined, atlas: Atlas, put: Put) {
+  const same = (l: Look | undefined) => l?.fluid?.kind === f.kind, shuts = (l: Look | undefined, side: number) => !!l && (l.game ? !!l.game.solid[side]?.full : l.full && l.kind !== 'glass');
+  const firm = (l: Look | undefined) => !!l && !l.fluid && (l.game ? l.game.solid.some((c) => c?.full) : l.full);
+  // 1 = darüber steht dieselbe Flüssigkeit, -1 = fester Block ohne Flüssigkeit
+  const high = (x: number, z: number): number => { const l = near(x, 0, z); return same(l) ? (same(near(x, 1, z)) ? 1 : l!.fluid!.amount / 9) : firm(l) ? -1 : 0; };
+  const tiles = atlas.fluids[f.kind]!, spot = (t: number) => [tiles[t] % atlas.cols, Math.floor(tiles[t] / atlas.cols)] as const, mid = high(0, 0);
+  const corner = (dx: number, dz: number): number => {
+    if (mid >= 1) return 1;
+    const a = high(dx, 0), b = high(0, dz);
+    if (a >= 1 || b >= 1) return 1;
+    let sum = 0, count = 0;
+    const add = (h: number) => { if (h >= 0.8) { sum += h * 10; count += 10; } else if (h >= 0) { sum += h; count++; } };
+    if (a > 0 || b > 0) { const d = high(dx, dz); if (d >= 1) return 1; add(d); }
+    add(mid); add(a); add(b);
+    return sum / count;
+  };
+  // Nordwest, Südwest, Südost, Nordost
+  const h = [corner(-1, -1), corner(-1, 1), corner(1, 1), corner(1, -1)], foot = [[0, 0], [0, 1], [1, 1], [1, 0]], eps = 0.001;
+  const above = beside(2), below = beside(3);
+  if (!same(above) && !(Math.min(...h) >= 1 && shuts(above, 3)) && !shuts(own, 2)) {
+    let fx = 0, fz = 0;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const l = near(dx, 0, dz), level = same(l) ? l!.fluid!.amount / 9 : 0;
+      let pull = 0;
+      if (level > 0) pull = f.amount / 9 - level;
+      else if (!firm(l)) { const under = near(dx, -1, dz); if (same(under)) pull = f.amount / 9 - (under!.fluid!.amount / 9 - 8 / 9); }
+      fx += dx * pull; fz += dz * pull;
+    }
+    const flows = Math.hypot(fx, fz) > 1e-4, a = Math.atan2(fz, fx) - Math.PI / 2, s = Math.sin(a) * 0.25, c = Math.cos(a) * 0.25, [col, row] = spot(flows ? 1 : 0);
+    const uv = flows ? [[0.5 - c - s, 0.5 - c + s], [0.5 - c + s, 0.5 + c + s], [0.5 + c + s, 0.5 + c - s], [0.5 + c - s, 0.5 - c - s]] : foot;
+    const top = foot.map(([x, z], i) => [x, Math.max(eps, h[i] - eps), z]);
+    const d1 = top[2].map((v, i) => v - top[0][i]), d2 = top[3].map((v, i) => v - top[1][i]), n = [d1[1] * d2[2] - d1[2] * d2[1], d1[2] * d2[0] - d1[0] * d2[2], d1[0] * d2[1] - d1[1] * d2[0]], l = Math.hypot(...n);
+    for (const up of [1, -1]) for (let k = 0; k < 4; k++) { const i = up > 0 ? k : 3 - k; put(top[i], n.map((v) => (v / l) * up), uv[i][0], 1 - uv[i][1], col, row); }
+  }
+  if (!same(below) && !shuts(below, 2) && !shuts(own, 3)) { const [col, row] = spot(0); for (const i of [1, 0, 3, 2]) put([foot[i][0], eps, foot[i][1]], [0, -1, 0], foot[i][0], 1 - foot[i][1], col, row); }
+  // Je Seite die beiden Ecken von außen gesehen links und rechts
+  for (const [side, left, right] of [[0, 2, 3], [1, 0, 1], [4, 1, 2], [5, 3, 0]]) {
+    const next = beside(side), { n } = SIDES[side];
+    if (same(next) || shuts(next, side ^ 1) || shuts(own, side)) continue;
+    const [col, row] = spot(2), at = (i: number, y: number) => [foot[i][0] - n[0] * eps, y, foot[i][1] - n[2] * eps];
+    put(at(left, 0), n, 0, 0, col, row); put(at(right, 0), n, 1, 0, col, row); put(at(right, h[right]), n, 1, h[right], col, row); put(at(left, h[left]), n, 0, h[left], col, row);
+  }
+}
+
+/** Nur sichtbare Seiten. Materialgruppen: 0 deckend, 1 durchscheinend, 2 leuchtend, 3 mit Löchern. `variation` 0–1 tönt jeden Block etwas anders. */
 export function buildBlocks(cells: Cells, atlas: Atlas, variation: number): BufferGeometry {
-  const parts = [0, 1, 2].map(() => ({ pos: new Floats(), nor: new Floats(), uv: new Floats(), col: new Floats() }));
+  const parts = [0, 1, 2, 3].map(() => ({ pos: new Floats(), nor: new Floats(), uv: new Floats(), col: new Floats() }));
   const box = cellBox(cells), looks: Look[] = [], index: Record<string, number> = Object.create(null);
   // Nachbarn stehen in einem Raster aus Zahlen (0 = leer), Texte zu vergleichen wäre bei großen Bauten zu langsam.
   const lo = box ? box.min.map((v) => v - 1) : [0, 0, 0], dim = box ? box.max.map((v, i) => v - lo[i] + 1) : [0, 0, 0], volume = dim[0] * dim[1] * dim[2];
@@ -304,7 +429,8 @@ export function buildBlocks(cells: Cells, atlas: Atlas, variation: number): Buff
   const lookAt = (i: number) => looks[((grid ? grid[i] : sparse.get(i)) ?? 0) - 1] as Look | undefined;
 
   for (const key of list) {
-    const [x, y, z] = cellAt(key), here = at(x, y, z), look = lookAt(here)!, part = parts[look.kind === 'glass' ? 1 : look.kind === 'glow' ? 2 : 0];
+    const [x, y, z] = cellAt(key), here = at(x, y, z), look = lookAt(here)!;
+    let part = parts[look.kind === 'glass' ? 1 : look.kind === 'glow' ? 2 : 0];
     const tone = 1 + (hash(x, z, y + 77) - 0.5) * 0.5 * variation;
     const put = (corner: number[], n: readonly number[], u: number, v: number, col: number, row: number) => {
       part.pos.push(x + corner[0], y + corner[1], z + corner[2]);
@@ -318,6 +444,25 @@ export function buildBlocks(cells: Cells, atlas: Atlas, variation: number): Buff
       const list = look.tiles?.[side], tile = list ? list[list.length > 1 ? Math.floor(hash(x + 5, z - 3, y + 31) * list.length) : 0] : look.tile + face;
       return [tile % atlas.cols, Math.floor(tile / atlas.cols)];
     };
+    const beside = (side: number) => { const { n } = SIDES[side]; return lookAt(here + (n[1] * dim[2] + n[2]) * dim[0] + n[0]); };
+    if (look.fluid) { part = parts[look.fluid.kind === 'lava' ? 2 : 1]; drawFluid(look, look.fluid, beside, (dx, dy, dz) => lookAt(at(x + dx, y + dy, z + dz)), atlas, put); }
+    if (look.empty) continue;
+    if (look.game) {
+      const dx = look.loose ? (hash(x, z, 501) - 0.5) * 0.5 : 0, dz = look.loose ? (hash(x, z, 502) - 0.5) * 0.5 : 0;
+      look.game.parts.forEach((list, k) => {
+        let pick = 0;
+        if (list.length > 1) { let r = hash(x + 5 + k, z - 3, y + 31) * list.reduce((s, v) => s + v.weight, 0); while (pick < list.length - 1 && (r -= list[pick].weight) >= 0) pick++; }
+        for (const q of list[pick].quads) {
+          if (q.side >= 0) {
+            const next = beside(q.side), other = q.side ^ 1;
+            if (next?.game ? !!q.cover && (inside(q.cover, next.game.solid[other]) || (next.game.id === look.game!.id && MERGES.test(next.game.id) && inside(q.cover, next.game.any[other]))) : !!next && next.full && next.kind !== 'glass') continue;
+          }
+          part = parts[q.part];
+          for (let i = 0; i < 4; i++) put([q.p[i * 3] + dx, q.p[i * 3 + 1], q.p[i * 3 + 2] + dz], q.n, q.uv[i * 2], 1 - q.uv[i * 2 + 1], q.tile % atlas.cols, Math.floor(q.tile / atlas.cols));
+        }
+      });
+      continue;
+    }
     if (look.cross) {
       const [col, row] = tileOf(1, 0), a = 0.146, b = 1 - a, s = Math.SQRT1_2;
       for (const [x0, z0, x1, z1, nx, nz] of [[a, a, b, b, -s, s], [b, b, a, a, s, -s], [a, b, b, a, s, s], [b, a, a, b, -s, -s]]) {
@@ -328,7 +473,7 @@ export function buildBlocks(cells: Cells, atlas: Atlas, variation: number): Buff
     for (let side = 0; side < 6; side++) {
       const { n, face, c } = SIDES[side];
       const next = lookAt(here + (n[1] * dim[2] + n[2]) * dim[0] + n[0]), axis = n[0] ? 0 : n[1] ? 1 : 2, up = n[axis] > 0;
-      const hidden = !!next && next.full && (next.kind !== 'glass' || next.material === look.material);
+      const hidden = !!next && (next.game ? !!next.game.solid[side ^ 1]?.full : next.full) && (next.kind !== 'glass' || next.material === look.material);
       if (look.boxes) {
         const [col, row] = tileOf(face, side), fluid = next?.boxes && next.kind === 'glass' && next.material === look.material && axis !== 1;
         for (let k = 0; k < look.boxes.length; k++) {

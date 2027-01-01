@@ -170,8 +170,9 @@ export const NODE_DEFS: Record<NodeType, NodeDef> = {
   blocks: {
     label: 'Blöcke', scalable: true, initial: { position: [0, 0.01, 0] },
     fields: [
+      { key: 'models', label: 'Darstellung', kind: 'choice', default: 'own', options: options({ own: 'Vereinfacht', game: 'Wie in Minecraft' }) },
       { key: 'pack', label: 'Texturen', kind: 'pack', default: '' },
-      { key: 'biome', label: 'Gras- und Laubfarbe', kind: 'choice', default: 'plains', options: options(Object.fromEntries(Object.entries(BIOMES).map(([k, b]) => [k, b.label]))), showIf: (p) => !!p.pack },
+      { key: 'biome', label: 'Gras- und Laubfarbe', kind: 'choice', default: 'plains', options: options(Object.fromEntries(Object.entries(BIOMES).map(([k, b]) => [k, b.label]))), showIf: (p) => !!p.pack || p.models === 'game' },
       { key: 'variation', label: 'Farbschwankung', kind: 'number', default: 20, min: 0, max: 100, step: 1, unit: '%' },
       { ...glow(1), label: 'Leuchtende Blöcke' }, ...surface, ...halo, ...OBJECT_LINES,
     ],

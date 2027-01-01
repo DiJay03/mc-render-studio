@@ -33,7 +33,7 @@ describe('Schematics', () => {
     const palette = comp({ 'minecraft:air': int(0), 'minecraft:oak_stairs[facing=east,half=bottom,shape=straight]': int(1), 'minecraft:stone': int(200) });
     const size = { Width: short(3), Height: short(2), Length: short(1) }, data = bytes([200, 1, 1, 0, 0, 0, 200, 1]);
     const v2 = await parseSchematic(await file({ ...size, Palette: palette, BlockData: data }, 'Schematic'));
-    expect(v2.cells['0,0,0']).toBe('planks|b000g8g880ggg|oak_stairs[facing=east,half=bottom]');
+    expect(v2.cells['0,0,0']).toBe('planks|b000g8g880ggg|oak_stairs[facing=east,half=bottom,shape=straight]');
     expect(plainCells(v2.cells)).toEqual({ '-1,0,0': 'stone', '0,0,0': 'planks|b000g8g880ggg', '1,1,0': 'stone' });
     expect(v2).toMatchObject({ size: [3, 2, 1], count: 3, unknown: [], hollow: false });
     expect((await parseSchematic(await file({ Schematic: comp({ Version: int(3), ...size, Blocks: comp({ Palette: palette, Data: data }) }) }))).cells).toEqual(v2.cells);

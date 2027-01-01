@@ -2,6 +2,7 @@ import { Component, useState, type ReactNode } from 'react';
 import { useStore } from '../core/store';
 import { discardBackup, flushBackup, restoreBackup, useBackup } from './backup';
 import { useMissingPacks } from './packs';
+import { useGame } from './game';
 import { openAsUnsaved } from './files';
 
 export const when = (at: number) => {
@@ -31,6 +32,7 @@ export function Leftovers() {
 export function Notices() {
   const entry = useBackup((s) => s.found.length > 0);
   const gpuLost = useStore((s) => s.gpuLost);
+  const noGame = useGame((s) => s.ready && !s.busy && !s.game), real = useStore((s) => Object.values(s.doc.nodes).some((n) => n.type === 'blocks' && n.props.models === 'game'));
   const missing = useMissingPacks(), tab = useStore((s) => s.tab), [hidden, hide] = useState('');
   if (gpuLost) return (
     <div className="notice" role="alert">
@@ -43,6 +45,12 @@ export function Notices() {
       <p>Es fehlt das Texturepack „{missing.join('“, „')}“. Bis dahin siehst du die eingebauten Texturen.</p>
       <button className="primary" onClick={() => useStore.getState().set({ tab: 'packs' })}>Hochladen</button>
       <button onClick={() => hide(missing.join())}>Später</button>
+    </div>
+  ) : noGame && real && tab !== 'packs' && hidden !== 'game' ? (
+    <div className="notice" role="status">
+      <p>Die Map ist vereinfacht dargestellt. Mit den Dateien deiner Minecraft-Installation sieht sie aus wie im Spiel.</p>
+      <button className="primary" onClick={() => useStore.getState().set({ tab: 'packs' })}>Einrichten</button>
+      <button onClick={() => hide('game')}>Später</button>
     </div>
   ) : null;
   return <Leftovers />;

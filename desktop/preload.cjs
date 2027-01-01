@@ -11,6 +11,10 @@ contextBridge.exposeInMainWorld('desktop', {
     waiting: () => ipcRenderer.invoke('files-waiting'),
     on: (f) => { const l = (_, files) => f(files); ipcRenderer.on('files-opened', l); return () => ipcRenderer.removeListener('files-opened', l); },
   },
+  game: {
+    list: () => ipcRenderer.invoke('game-list'),
+    read: (id) => ipcRenderer.invoke('game-read', Number(id)),
+  },
   updates: {
     get: () => ipcRenderer.invoke('update-get'),
     check: () => ipcRenderer.invoke('update-check'),

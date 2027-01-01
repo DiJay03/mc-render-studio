@@ -9,6 +9,7 @@ import { useStore } from '../core/store';
 import { importBackdrop } from './backdrops';
 import { importBlock } from './blocks';
 import { importPack, isPackFile, usePacks } from './packs';
+import { ensureGame, importGame, isGameFile, unknownToGame, useGame } from './game';
 import { importItem, loadItem } from './items';
 import { useTabs } from '../core/tabs';
 import { isProjectFile, openDropped } from './files';
@@ -34,17 +35,19 @@ export function pickBbmodel() {
   input.click();
 }
 
-const SCHEMATIC = /\.(schem|schematic|litematic|nbt)$/i;
+const SCHEMATIC = /\.(schem|schematic|litematic|nbt|bp)$/i;
 /** Bau aus Minecraft als Blöcke-Objekt, die Figur steht danach darin. */
 export async function importSchematic(file: File) {
   try {
-    const { cells, size, unknown, hollow } = await parseSchematic(new Uint8Array(await file.arrayBuffer()));
-    const node = createNode('blocks', { name: file.name.replace(SCHEMATIC, ''), cells, props: { pack: usePacks.getState().active } });
+    const { cells, size, unknown: guessed, hollow } = await parseSchematic(new Uint8Array(await file.arrayBuffer()));
+    await ensureGame();
+    const real = !!useGame.getState().game, unknown = await unknownToGame(guessed);
+    const node = createNode('blocks', { name: file.name.replace(SCHEMATIC, ''), cells, props: { pack: usePacks.getState().active, models: 'game', ...(real && { variation: 0 }) } });
     const { apply, select } = useStore.getState();
     apply((d) => insertTerrain(d, node));
     select([node.id]);
     const notes = [
-      ...(unknown.length ? [`Für ${unknown.length === 1 ? 'einen unbekannten Block' : `${unknown.length} unbekannte Blöcke`} steht jetzt Stein: ${unknown.slice(0, 12).join(', ')}${unknown.length > 12 ? ' …' : ''}`] : []),
+      ...(unknown.length ? [`Für ${unknown.length === 1 ? 'einen unbekannten Block' : `${unknown.length} unbekannte Blöcke`} steht jetzt Stein: ${unknown.slice(0, 12).join(', ')}${unknown.length > 12 ? ' …' : ''}${real ? `. Minecraft ${useGame.getState().version} kennt sie nicht. Stammt die Map aus einer neueren Version, lade diese unter „Texturen“.` : ''}`] : []),
       ...(hollow ? ['Unsichtbare Blöcke tief im Inneren wurden weggelassen, damit die Ansicht flüssig bleibt.'] : []),
     ];
     if (notes.length) alert(`„${node.name}“ wurde importiert (${size.join(' × ')} Blöcke). Hinweise:\n\n${notes.join('\n\n')}`);
@@ -54,7 +57,7 @@ export async function importSchematic(file: File) {
 }
 
 export function pickSchematic() {
-  const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.schem,.schematic,.litematic,.nbt', multiple: true });
+  const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.bp,.schem,.schematic,.litematic,.nbt', multiple: true });
   input.onchange = async () => { for (const f of [...input.files!]) await importSchematic(f); };
   input.click();
 }
@@ -88,6 +91,7 @@ export function useFileDrop() {
       const active = selection[selection.length - 1] ?? null;
       let target = characterOf(doc, active)?.id ?? null;
       for (const file of others) {
+        if (isGameFile(file)) { if (await importGame(file)) useStore.getState().set({ tab: 'packs' }); continue; }
         if (isPackFile(file)) { if (await importPack(file)) useStore.getState().set({ tab: 'packs' }); continue; }
         if (active && doc.nodes[active]?.type === 'blocks' && /\.png$/i.test(file.name)) { await importBlock(file); continue; }
         if (SCHEMATIC.test(file.name)) { await importSchematic(file); continue; }

@@ -4,6 +4,7 @@ import { App } from './ui/App';
 import { startBackup } from './ui/backup';
 import { startFiles } from './ui/files';
 import { startRecent } from './ui/recent';
+import { startGame } from './ui/game';
 import { startPacks } from './ui/packs';
 import { CrashGuard } from './ui/Notices';
 import './styles.css';
@@ -16,5 +17,6 @@ startRecent();
 startBackup();
 startFiles();
 void startPacks();
+void startGame();
 
 createRoot(document.getElementById('root')!).render(<StrictMode><CrashGuard><App /></CrashGuard></StrictMode>);

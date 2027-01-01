@@ -3,7 +3,7 @@ import { cellAt, formOf, isCross, isPart, type Cells } from './blocks';
 import { boundsOf, insertNode, updateNode, worldMatrix, type Doc } from './doc';
 import type { SceneNode, Vec3 } from './nodes';
 
-const passable = (cell: string) => isCross(cell) || /^water/.test(cell);
+const passable = (cell: string) => isCross(cell) || formOf(cell) === 'n' || /^water/.test(cell);
 /** Oberkante eines Blocks: 1, bei Stufen und Schnee weniger. */
 const topOf = (cell: string) => {
   const boxes = isPart(cell) ? formOf(cell).slice(1).match(/.{6}/g) : null;
@@ -14,7 +14,7 @@ const topOf = (cell: string) => {
 export function flatSpot(cells: Cells): Vec3 {
   const tops = new Map<number, number>(), id = (x: number, z: number) => (x + 1024) * 4096 + z + 1024;
   for (const key in cells) {
-    if (isCross(cells[key])) continue;
+    if (isCross(cells[key]) || formOf(cells[key]) === 'n') continue;
     const [x, y, z] = cellAt(key), k = id(x, z);
     // Wasser und angeschnittene Blöcke zählen als belegt.
     const top = y + 1 + (isPart(cells[key]) || passable(cells[key]) ? 0.5 : 0);

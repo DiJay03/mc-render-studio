@@ -1,7 +1,31 @@
 import { useStore } from '../core/store';
 import { activatePack, applyPackToAll, pickPack, removePack, useMissingPacks, usePacks } from './packs';
+import { useEffect } from 'react';
+import { Row } from './FieldRow';
+import { canSearch, loadInstalled, pickGame, searchGame, useGame } from './game';
 import { Section } from './Section';
 import { Icon } from './icons';
+
+/** Die eigene Minecraft-Installation als Quelle für Modelle und Texturen. */
+function GamePanel() {
+  const { version, busy, ready, installed } = useGame();
+  useEffect(() => { void searchGame(); }, []);
+  const where = canSearch ? '' : ' Du findest sie unter „%APPDATA%\\.minecraft\\versions“, zum Beispiel „1.21.4.jar“.';
+  return (
+    <Section title="Minecraft">
+      <p className="note">{version ? <>Modelle und Blockstates kommen aus <strong>Minecraft {version}</strong>.</> : ready ? `Damit Maps wie im Spiel aussehen, liest das Programm Modelle und Texturen aus deiner Minecraft-Installation. Die Dateien bleiben auf deinem Rechner.${where}` : 'Wird geladen …'}</p>
+      {installed.length > 0 && (
+        <Row label="Version">
+          <select aria-label="Minecraft-Version" disabled={busy} value={installed.find((v) => v.version === version)?.id ?? ''} onChange={(e) => void loadInstalled(installed[Number(e.target.value)])}>
+            {!installed.some((v) => v.version === version) && <option value="" disabled>{version || 'Bitte wählen'}</option>}
+            {installed.map((v) => <option key={v.id} value={v.id}>{v.version}</option>)}
+          </select>
+        </Row>
+      )}
+      <div className="actions"><button className={version || installed.length ? undefined : 'primary'} disabled={busy} onClick={pickGame}>{busy ? 'Wird geladen …' : 'Minecraft-Datei wählen (.jar)'}</button></div>
+    </Section>
+  );
+}
 
 /** Hochgeladene Texturepacks verwalten. */
 export function PackPanel() {
@@ -24,6 +48,7 @@ export function PackPanel() {
         ))}
       </div>
       {ready && !list.length && <p className="note">Lade ein Pack hoch oder ziehe die ZIP-Datei auf das Fenster. Schematics, Items, Pflanzen und Partikel nehmen dann seine Bilder.</p>}
+      <GamePanel />
       {list.length > 0 && (
         <Section title="Bauten im Projekt">
           <p className="note">Neue Schematics nehmen das aktive Pack. Für einzelne Bauten kannst du es unter „Objekt“ ändern.</p>

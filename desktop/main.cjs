@@ -82,6 +82,7 @@ else {
       return net.fetch(pathToFileURL(file).toString()).catch(() => new Response('', { status: 404 }));
     });
     files = require('./files.cjs')(() => win);
+    require('./game.cjs');
     open();
     require('./updates.cjs')(() => win, () => { leaving = true; });
   });

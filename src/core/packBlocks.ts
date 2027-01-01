@@ -1,8 +1,8 @@
 import { DYE_NAMES, material as materialFor, translate, WOOD_NAMES } from './minecraft';
 
 /** Welche Texturen eines Packs zu einem Block gehören. Grundlage sind die Dateinamen, die in allen Packs gleich sind. */
-type Props = Record<string, string>;
-export type Tint = 'grass' | 'leaves' | 'water' | `#${string}`;
+export type Props = Record<string, string>;
+export type Tint = 'grass' | 'leaves' | 'dry' | 'water' | `#${string}`;
 export interface Tex { tex: string; tint?: Tint; /** Zweites Bild darüber, z. B. der Grasrand. */ over?: { tex: string; tint?: Tint } }
 /** Reihenfolge der Seiten: Ost, West, oben, unten, Süd, Nord. */
 export type Faces = [Tex, Tex, Tex, Tex, Tex, Tex];
@@ -19,16 +19,14 @@ export interface PackLook {
   cross?: boolean;
 }
 
-const KEEP = /^(facing|half|axis|open|lit|age|moisture|part|face|snowy|north|east|south|west|up|down|berries|thickness|vertical_direction|hanging|bites|orientation|type|eye|upper|level|tip|leaves|charges|conditional)$/;
-const FACING_BLOCK = /mushroom|vine|lichen/;
-/** Kurzer Name samt der Eigenschaften, die für Texturen zählen, z. B. „oak_log[axis=x]“. */
+/** Kurzer Name samt allen Eigenschaften, z. B. „oak_log[axis=x]“. */
 export function originOf(name: string, props: Props): string {
   const id = name.replace(/^minecraft:/, '').replace(':', '/');
-  const list = Object.entries(props).filter(([k, v]) => KEEP.test(k) && /^[a-z0-9_]+$/.test(v) && (!/^(north|east|south|west|up|down)$/.test(k) || FACING_BLOCK.test(id))).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => `${k}=${v}`);
+  const list = Object.entries(props).filter(([k, v]) => /^[a-z0-9_]+$/.test(k) && /^[a-z0-9_]+$/.test(v)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => `${k}=${v}`);
   return id + (list.length ? `[${list.join()}]` : '');
 }
-export const isOrigin = (s: string) => /^[a-z0-9_./-]{1,80}(\[[a-z0-9_=,]{1,200}\])?$/.test(s);
-const parse = (origin: string): [string, Props] => {
+export const isOrigin = (s: string) => /^[a-z0-9_./-]{1,80}(\[[a-z0-9_=,]{1,400}\])?$/.test(s);
+export const parseOrigin = (origin: string): [string, Props] => {
   const [, id, list = ''] = origin.match(/^([^[]*)(?:\[(.*)\])?$/)!;
   return [id, Object.fromEntries(list.split(',').filter(Boolean).map((p) => p.split('=') as [string, string]))];
 };
@@ -75,13 +73,24 @@ const LEAFY = /^((oak|jungle|acacia|dark_oak|mangrove)_leaves|vine)$/;
 const STEM = /^(attached_)?(pumpkin|melon)_stem$/;
 const tintOf = (id: string, p: Props): Tint | undefined => (GRASSY.test(id) ? 'grass' : LEAFY.test(id) ? 'leaves' : id === 'spruce_leaves' ? '#619961' : id === 'birch_leaves' ? '#80a755' : /water/.test(id) ? 'water' : id === 'lily_pad' ? '#208030'
   : STEM.test(id) ? (id.startsWith('attached') ? '#e0c71c' : `#${[Number(p.age ?? 7) * 32, 255 - Number(p.age ?? 7) * 8, Number(p.age ?? 7) * 4].map((v) => Math.min(255, v).toString(16).padStart(2, '0')).join('')}`) : undefined);
+/** Farbe für Flächen, die im Modell als einfärbbar markiert sind. */
+export function gameTint(id: string, p: Props, index: number): Tint | undefined {
+  if (/^(pink_petals|wildflowers)$/.test(id)) return index ? 'grass' : undefined;
+  if (id === 'grass_block') return 'grass';
+  if (id === 'leaf_litter') return 'dry';
+  if (id === 'redstone_wire') {
+    const f = (Number(p.power) || 0) / 15, c = [f * 0.6 + (f > 0 ? 0.4 : 0.3), f * f * 0.7 - 0.5, f * f * 0.6 - 0.7];
+    return `#${c.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')).join('')}`;
+  }
+  return tintOf(id, p);
+}
 /** Wachstumsstufe → Nummer der Textur, wo beides nicht übereinstimmt. */
 const STAGES: Record<string, number[]> = { carrots: [0, 0, 1, 1, 2, 2, 2, 3], potatoes: [0, 0, 1, 1, 2, 2, 2, 3], nether_wart: [0, 1, 1, 2] };
 const BLOCK_SUFFIX = /_(slab|stairs|fence_gate|fence|wall|pressure_plate|button)$/;
 
 /** Texturen eines Blocks, null = das Pack hat keine passende. `has` sagt, ob es eine Textur gibt. */
 export function packLook(origin: string, has: (texture: string) => boolean, glow = false): PackLook | null {
-  const [raw, p] = parse(origin);
+  const [raw, p] = parseOrigin(origin);
   // Mods legen ihre Texturen in einen eigenen Ordner; hier zählt nur der Name.
   let id = raw.slice(raw.lastIndexOf('/') + 1).replace(/^(waxed|infested)_/, '');
   const first = (list: string) => list.split(',').map((n) => `block/${n}`).find((t) => has(t));

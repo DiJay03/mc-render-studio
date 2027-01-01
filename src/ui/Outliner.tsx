@@ -121,7 +121,7 @@ function AddMenu() {
           <div role="group" aria-label="Importieren">
           <span className="menu-title">Importieren</span>
           <button role="menuitem" onClick={() => { pickBbmodel(); setOpen(false); }}><Icon name="model" />Blockbench-Modell …</button>
-          <button role="menuitem" onClick={() => { pickSchematic(); setOpen(false); }}><Icon name={nodeIcon('blocks')} />Minecraft-Schematic …</button>
+          <button role="menuitem" onClick={() => { pickSchematic(); setOpen(false); }}><Icon name={nodeIcon('blocks')} />Minecraft-Map (.bp, .schem) …</button>
           <button role="menuitem" onClick={() => { pickItems(); setOpen(false); }}><Icon name="item" />Item aus PNG …</button>
           <button role="menuitem" onClick={() => { pickPack(); setOpen(false); }}><Icon name="pack" />Texturepack …</button>
           </div>

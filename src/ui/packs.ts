@@ -27,7 +27,7 @@ const db = () => (opened ??= (() => {
   r.onupgradeneeded = () => { r.result.createObjectStore('packs', { keyPath: 'id' }); };
   return wait(r);
 })());
-const store = async (mode: IDBTransactionMode) => (await db()).transaction('packs', mode).objectStore('packs');
+export const packStore = async (mode: IDBTransactionMode) => (await db()).transaction('packs', mode).objectStore('packs');
 
 /** Ein geöffnetes Pack mit entpackten Bildern. */
 export class OpenPack {
@@ -52,37 +52,43 @@ export class OpenPack {
     bitmap.close();
     return { width, height, data: ctx.getImageData(0, 0, width, height).data };
   }
-  /** Farbe, mit der graue Gras-, Laub- oder Wasserbilder überzogen werden. */
-  async tint(t: Tint, biome: string): Promise<string> {
-    if (t[0] === '#') return t;
-    const b = BIOMES[biome] ?? BIOMES.plains, [heat, wet] = b.climate;
-    if (t === 'water') return b.water;
-    const map = heat < 0 ? null : await this.image(t === 'grass' ? 'colormap/grass' : 'colormap/foliage');
-    if (!map) return b[t as 'grass' | 'leaves'];
-    const x = Math.round((1 - heat) * (map.width - 1)), y = Math.round((1 - heat * wet) * (map.height - 1)), i = (y * map.width + x) * 4;
-    return '#' + [...map.data.subarray(i, i + 3)].map((v) => v.toString(16).padStart(2, '0')).join('');
-  }
   /** Fertig eingefärbtes Bild einer Blockseite. Gleiche Seiten teilen sich dasselbe Bild. */
-  face(t: Tex, biome: string): Promise<PixelImage | null> {
-    const key = [t.tex, t.tint, t.over?.tex, t.over?.tint, t.tint || t.over?.tint ? biome : ''].join();
-    let p = this.made.get(key);
-    if (!p) this.made.set(key, (p = (async () => {
-      const base = await this.image(t.tex), over = t.over && (await this.image(t.over.tex));
-      if (!base) return null;
-      const colored = t.tint ? tintImage(base, await this.tint(t.tint, biome)) : base;
-      return over ? overlayImage(colored, t.over!.tint ? tintImage(over, await this.tint(t.over!.tint, biome)) : over) : colored;
-    })()));
-    return p;
-  }
+  tint = (t: Tint, biome: string) => tintColor([this], t, biome);
+  face = (t: Tex, biome: string) => faceOf([this], t, biome, this.made);
+}
+
+/** Farbe, mit der graue Gras-, Laub- oder Wasserbilder überzogen werden. */
+async function tintColor(packs: OpenPack[], t: Tint, biome: string): Promise<string> {
+  if (t[0] === '#') return t;
+  const b = BIOMES[biome] ?? BIOMES.plains, [heat, wet] = b.climate;
+  if (t === 'water') return b.water;
+  const name = { grass: 'colormap/grass', leaves: 'colormap/foliage', dry: 'colormap/dry_foliage' }[t as 'grass' | 'leaves' | 'dry'], map = heat < 0 ? null : await top(packs, name);
+  if (!map) return t === 'dry' ? '#a0764e' : b[t as 'grass' | 'leaves'];
+  const x = Math.round((1 - heat) * (map.width - 1)), y = Math.round((1 - heat * wet) * (map.height - 1)), i = (y * map.width + x) * 4;
+  return '#' + [...map.data.subarray(i, i + 3)].map((v) => v.toString(16).padStart(2, '0')).join('');
+}
+/** Das oberste Pack, das die Textur hat, liefert sie. */
+const top = async (packs: OpenPack[], texture: string) => (await packs.find((p) => p.has(texture))?.image(texture)) ?? null;
+export function faceOf(packs: OpenPack[], t: Tex, biome: string, made: Map<string, Promise<PixelImage | null>>): Promise<PixelImage | null> {
+  const key = [t.tex, t.tint, t.over?.tex, t.over?.tint, t.tint || t.over?.tint ? biome : ''].join();
+  let p = made.get(key);
+  if (!p) made.set(key, (p = (async () => {
+    const base = await top(packs, t.tex), over = t.over && (await top(packs, t.over.tex));
+    if (!base) return null;
+    const colored = t.tint ? tintImage(base, await tintColor(packs, t.tint, biome)) : base;
+    return over ? overlayImage(colored, t.over!.tint ? tintImage(over, await tintColor(packs, t.over!.tint, biome)) : over) : colored;
+  })()));
+  return p;
 }
 
 const openPacks = new Map<string, Promise<OpenPack | null>>();
+export const sharePack = (id: string, pack: OpenPack) => void openPacks.set(id, Promise.resolve(pack));
 /** Öffnet ein Pack aus der Bibliothek; null, wenn es auf diesem Rechner fehlt. */
 export function loadPack(ref: string): Promise<OpenPack | null> {
   const id = packIdOf(ref);
   let p = openPacks.get(id);
   if (!p) {
-    p = store('readonly').then((s) => wait<Stored | undefined>(s.get(id))).then(async (e) => (e ? new OpenPack(packRef(e.id, e.name), await openPack(new Uint8Array(await e.bytes.arrayBuffer()))) : null));
+    p = packStore('readonly').then((s) => wait<Stored | undefined>(s.get(id))).then(async (e) => (e ? new OpenPack(packRef(e.id, e.name), await openPack(new Uint8Array(await e.bytes.arrayBuffer()))) : null));
     openPacks.set(id, p);
     p.then((o) => { if (!o) openPacks.delete(id); }, () => openPacks.delete(id));
   }
@@ -115,8 +121,8 @@ async function describe(e: Stored): Promise<PackEntry> {
 }
 export async function startPacks() {
   try {
-    const all = await wait<Stored[]>((await store('readonly')).getAll()), list: PackEntry[] = [];
-    for (const e of all.sort((a, b) => a.at - b.at)) await describe(e).then((d) => list.push(d), (error) => console.warn(`Texturepack „${e.name}“ ist nicht lesbar`, error));
+    const all = await wait<Stored[]>((await packStore('readonly')).getAll()), list: PackEntry[] = [];
+    for (const e of all.filter((x) => x.id !== 'game').sort((a, b) => a.at - b.at)) await describe(e).then((d) => list.push(d), (error) => console.warn(`Texturepack „${e.name}“ ist nicht lesbar`, error));
     const active = kept(ACTIVE);
     usePacks.setState((s) => ({ ready: true, list: [...list.filter((e) => !s.list.some((x) => x.id === e.id)), ...s.list], active: s.active || (list.some((e) => e.ref === active) ? active : '') }));
   } catch (e) {
@@ -139,7 +145,7 @@ export async function importPack(file: File) {
     const id = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('');
     const name = file.name.replace(/\.zip$/i, '').replace(/[_]+/g, ' ').replace(/\|/g, ' ').trim().slice(0, 60) || 'Texturepack', entry: Stored = { id, name, at: Date.now(), bytes: new Blob([bytes]) };
     let saved = true;
-    await store('readwrite').then((s) => wait(s.put(entry))).catch((e) => { console.warn(e); saved = false; });
+    await packStore('readwrite').then((s) => wait(s.put(entry))).catch((e) => { console.warn(e); saved = false; });
     openPacks.set(id, Promise.resolve(new OpenPack(packRef(id, name), pack)));
     const info = await describe(entry);
     usePacks.setState((s) => ({ list: [...s.list.filter((e) => e.id !== id), info] }));
@@ -157,7 +163,7 @@ export function pickPack() {
   input.click();
 }
 export async function removePack(entry: PackEntry) {
-  await store('readwrite').then((s) => wait(s.delete(entry.id)));
+  await packStore('readwrite').then((s) => wait(s.delete(entry.id)));
   openPacks.delete(entry.id);
   usePacks.setState((s) => ({ list: s.list.filter((e) => e.id !== entry.id) }));
   if (usePacks.getState().active === entry.ref) activatePack('');

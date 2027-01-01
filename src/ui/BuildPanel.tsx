@@ -10,12 +10,14 @@ import { blockIcon, importBlock } from './blocks';
 import { Row } from './FieldRow';
 import { chooseBlock } from './fromPack';
 import { useBlockIcons } from './packs';
+import { useGame } from './game';
 import { Section } from './Section';
 
 const MODES: Record<BuildMode, string> = { add: 'Setzen', paint: 'Ersetzen', remove: 'Entfernen' };
 
 /** Baumodus, Pinsel, Blockauswahl und Grundlagen. */
 export function BuildPanel({ node, locked }: { node: SceneNode; locked: boolean }) {
+  const gameRef = useGame((s) => s.game?.ref ?? '');
   const building = useStore((s) => s.building === node.id);
   const build = useStore((s) => s.build);
   const assets = useStore((s) => s.doc.assets);
@@ -29,7 +31,7 @@ export function BuildPanel({ node, locked }: { node: SceneNode; locked: boolean 
     for (const c of [build.block, ...new Set(Object.values(node.cells!))]) { const o = c.split('|')[2]; if (o) { const id = o.replace(/\[.*/, ''); if (!seen.has(id) && !Object.keys(BLOCKS).some((b) => guessOrigin(b) === id)) seen.set(id, c); } }
     return [...seen.values()].slice(0, 60);
   }, [node.cells, build.block]);
-  const icons = useBlockIcons(node.props.pack as string, node.props.biome as string, [...Object.keys(BLOCKS), ...extra]);
+  const icons = useBlockIcons((node.props.pack as string) || (node.props.models === 'game' ? gameRef : ''), node.props.biome as string, [...Object.keys(BLOCKS), ...extra]);
   const own = Object.entries(assets).filter(([, a]) => a.kind === 'block');
   const pick = (block: string, label: string, src: string) => (
     <button key={block} title={label} aria-label={label} aria-pressed={build.block === block} disabled={locked} onClick={() => { change({ block, mode: build.mode === 'remove' ? 'add' : build.mode }); if (!building) set({ building: node.id }); }}>
