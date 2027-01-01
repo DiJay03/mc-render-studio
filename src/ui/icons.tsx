@@ -34,6 +34,8 @@ const PATHS = {
   window: <path d="M2 3h12v10H2zM2 5.500h12M9 11h3" />,
   update: <path d="M8 2v8M4.800 7L8 10.200 11.200 7M2.500 13.500h11" />,
   search: <><circle cx="7" cy="7" r="4" /><path d="M10 10l3.500 3.500" /></>,
+  home: <path d="M2 8l6-5.500L14 8M3.500 7v6.500h3.500V10h2v3.500h3.500V7" />,
+  folder: <path d="M1.500 3.500h4.500l1.500 2h7v7.500h-13z" />,
   close: <path d="M4 4l8 8M12 4l-8 8" />,
   plane: <path d="M1.500 10.500l5-6h8l-5 6z" />,
   sun: <><circle cx="8" cy="8" r="2.800" /><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.400 1.400M11.600 11.600L13 13M13 3l-1.400 1.400M4.400 11.600L3 13" /></>,

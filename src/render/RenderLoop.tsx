@@ -10,6 +10,18 @@ import { CONTENT } from './layers';
 import { LiveImage } from './LiveImage';
 import { contentChanged, stage } from './stage';
 
+const THUMB = [288, 180] as const;
+/** Mittlerer Ausschnitt als kleines JPEG. WebGL liefert die Zeilen von unten nach oben. */
+function shrink(px: Uint8Array, w: number, h: number): string {
+  const full = Object.assign(document.createElement('canvas'), { width: w, height: h }), small = Object.assign(document.createElement('canvas'), { width: THUMB[0], height: THUMB[1] });
+  full.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px), w, h), 0, 0);
+  const ctx = small.getContext('2d')!, s = Math.min(w / THUMB[0], h / THUMB[1]), [cw, ch] = [THUMB[0] * s, THUMB[1] * s];
+  ctx.imageSmoothingQuality = 'high';
+  ctx.scale(1, -1);
+  ctx.drawImage(full, (w - cw) / 2, (h - ch) / 2, cw, ch, 0, -THUMB[1], THUMB[0], THUMB[1]);
+  return small.toDataURL('image/jpeg', 0.82);
+}
+
 /** Ersetzt das Rendern von React Three Fiber: Inhalt über die Pipeline, danach die Editor-Hilfen und das kleine Kamerabild.
  *  Gezeichnet wird nur, wenn sich etwas geändert hat oder das Bild noch feiner wird. */
 export function RenderLoop() {
@@ -38,8 +50,14 @@ export function RenderLoop() {
   useEffect(() => {
     raycaster.layers.enable(CONTENT);
     stage.current = { gl, scene, camera: camera as PerspectiveCamera };
-    return () => { stage.current = null; };
-  }, [gl, scene, camera, raycaster]);
+    stage.thumbnail = async () => {
+      const { width: w, height: h } = main.pipeline.size, { doc } = useStore.getState();
+      if (!main.pipeline.samples || stage.exporting || w < 2 || h < 2) return null;
+      const px = await main.pipeline.readLater(doc.look, backdropView(doc, w / h));
+      return shrink(px, w, h);
+    };
+    return () => { stage.current = null; stage.thumbnail = async () => null; };
+  }, [gl, scene, camera, raycaster, main]);
 
   useFrame(({ size }) => {
     if (stage.exporting) return;

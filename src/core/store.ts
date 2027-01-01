@@ -64,6 +64,8 @@ interface State {
   undo: () => void;
   redo: () => void;
   load: (doc: Doc) => void;
+  /** Holt ein Projekt zurück, das in einem anderen Tab gewartet hat. */
+  restore: (state: Snapshot) => void;
   markSaved: (doc: Doc) => void;
   select: (ids: string[]) => void;
   toggleSelect: (id: string) => void;
@@ -84,6 +86,10 @@ interface State {
   /** Verschiebt die Auswahl entlang der Weltachsen. */
   nudge: (by: Vec3) => void;
 }
+
+/** Was zu einem einzelnen Projekt gehört und beim Wechsel des Tabs mitgeht. */
+export type Snapshot = Pick<State, 'doc' | 'past' | 'future' | 'savedDoc' | 'selection' | 'through'>;
+export const snapshot = (): Snapshot => { const { doc, past, future, savedDoc, selection, through } = useStore.getState(); return { doc, past, future, savedDoc, selection, through }; };
 
 let lastEdit = { key: '', at: 0 };
 const initial = defaultDoc();
@@ -129,6 +135,10 @@ export const useStore = create<State>()((set, get) => ({
   load: (doc) => {
     lastEdit = { key: '', at: 0 };
     set({ doc, savedDoc: doc, past: [], future: [], dragBase: null, selection: [], through: false, pickFocus: null, building: null });
+  },
+  restore: (state) => {
+    lastEdit = { key: '', at: 0 };
+    set({ ...state, dragBase: null, pickFocus: null, building: null, pivotMode: false });
   },
   markSaved: (savedDoc) => set({ savedDoc }),
   select: (selection) => set({ selection }),

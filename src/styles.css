@@ -21,7 +21,7 @@ button:disabled, input:disabled, select:disabled { opacity: .45; cursor: default
 .icon { width: 16px; height: 16px; flex: none; }
 .muted { color: var(--muted); }
 
-.app { height: 100%; display: grid; grid-template: 42px minmax(0, 1fr) / minmax(0, 1fr) 5px var(--side, 350px); }
+.app { height: 100%; display: grid; grid-template: 34px 42px minmax(0, 1fr) / minmax(0, 1fr) 5px var(--side, 350px); }
 .topbar { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto 1fr; gap: 16px; align-items: center; padding: 0 8px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .bar-part { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .bar-part.tools { gap: 12px; }
@@ -279,3 +279,47 @@ input[type="range"]:hover:not(:disabled)::-webkit-slider-thumb { background: #ff
 .trims button { height: 44px; padding: 3px; min-width: 0; justify-content: center; }
 .trims canvas { width: 36px; height: 36px; image-rendering: pixelated; }
 .mode { padding: 4px 10px; }
+
+/* Offene Projekte */
+.tabbar { grid-column: 1 / -1; display: flex; align-items: stretch; gap: 2px; padding: 4px 8px 0; background: var(--bg); min-width: 0; }
+.tabbar > button { height: 30px; background: none; border-radius: 6px 6px 0 0; padding: 0 9px; color: var(--muted); }
+.tabbar > button:hover, .project-tab:hover { background: var(--hover); }
+.tabbar > button[aria-pressed="true"] { background: var(--panel); color: var(--bright); }
+.project-tabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.project-tab { display: flex; align-items: center; flex: 0 1 auto; width: 200px; min-width: 64px; border-radius: 6px 6px 0 0; background: #ffffff08; color: var(--muted); }
+.project-tab[data-active] { background: var(--panel); color: var(--bright); box-shadow: inset 0 2px var(--accent); flex-shrink: 0.3; }
+.project-tab > button { background: none; height: 30px; }
+.project-tab > button:first-child { flex: 1; min-width: 0; padding: 0 2px 0 12px; }
+.project-tab > button:first-child span { overflow: hidden; text-overflow: ellipsis; }
+.project-tab > button:last-child { position: relative; width: 24px; height: 22px; margin-right: 4px; padding: 0; justify-content: center; flex: none; }
+.project-tab > button:last-child:hover { background: var(--raised); }
+.project-tab[data-dirty] > button:last-child:not(:hover):not(:focus-visible) .icon { display: none; }
+.project-tab[data-dirty] > button:last-child:not(:hover):not(:focus-visible)::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+
+.start { position: fixed; inset: 34px 0 0; z-index: 6; overflow-y: auto; background: var(--panel); }
+.start-body { max-width: 1120px; margin: 0 auto; padding: 36px 28px; }
+.start h1 { margin: 0; font-size: 22px; color: var(--bright); }
+.start-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 28px; }
+.start-head h1 { flex: 1; min-width: 240px; }
+.start-head button { height: 34px; padding: 0 14px; }
+.start .notice { position: static; transform: none; margin-bottom: 24px; max-width: 100%; background: var(--bg); box-shadow: none; }
+.start-list { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.start-list h2 { flex: 1; font-size: 15px; color: var(--bright); }
+.start-list .search { flex: 0 1 260px; }
+.recents { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.recent { position: relative; background: var(--bg); border-radius: 6px; }
+.recent:hover { background: var(--raised); }
+.recent > button:first-child { width: 100%; height: auto; display: block; padding: 0; background: none; text-align: left; }
+.recent img, .recent .no-thumb { display: grid; place-items: center; width: 100%; aspect-ratio: 8 / 5; object-fit: cover; border-radius: 6px 6px 0 0; background: var(--field); color: var(--muted); }
+.recent .no-thumb .icon { width: 36px; height: 36px; }
+.recent strong, .recent small { display: block; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; }
+.recent strong { padding-top: 8px; font-weight: 600; color: var(--bright); }
+.recent small { color: var(--muted); }
+.recent small:last-child { padding-bottom: 9px; }
+.recent-tools { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; opacity: 0; }
+.recent:hover .recent-tools, .recent:focus-within .recent-tools { opacity: 1; }
+.recent-tools button { padding: 0 6px; background: #21252bd9; }
+.recent-tools button:hover { background: var(--hover); }
+.closing { width: min(460px, calc(100vw - 32px)); }
+.closing p { margin: 10px 0 16px; }
+.closing .buttons { display: flex; justify-content: flex-end; gap: 8px; }

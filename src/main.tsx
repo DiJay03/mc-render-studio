@@ -2,6 +2,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './ui/App';
 import { startBackup } from './ui/backup';
+import { startFiles } from './ui/files';
+import { startRecent } from './ui/recent';
 import { startPacks } from './ui/packs';
 import { CrashGuard } from './ui/Notices';
 import './styles.css';
@@ -10,7 +12,9 @@ import './styles.css';
 const desktop = (window as { desktop?: Pick<Window, 'alert' | 'confirm'> }).desktop;
 if (desktop) Object.assign(window, { alert: desktop.alert, confirm: desktop.confirm });
 
+startRecent();
 startBackup();
+startFiles();
 void startPacks();
 
 createRoot(document.getElementById('root')!).render(<StrictMode><CrashGuard><App /></CrashGuard></StrictMode>);

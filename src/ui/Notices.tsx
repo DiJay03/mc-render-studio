@@ -4,13 +4,32 @@ import { discardBackup, flushBackup, restoreBackup, useBackup } from './backup';
 import { useMissingPacks } from './packs';
 import { openAsUnsaved } from './files';
 
-const when = (at: number) => {
+export const when = (at: number) => {
   const d = new Date(at), time = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
   return d.toDateString() === new Date().toDateString() ? `heute, ${time} Uhr` : `${d.toLocaleDateString('de-DE')}, ${time} Uhr`;
 };
 
+/** Nach einem Absturz: alles auf einmal zurückholen, jedes Projekt in seinen Tab. */
+export function Leftovers() {
+  const found = useBackup((s) => s.found), [busy, setBusy] = useState(false), names = found.map((e) => `„${e.name}“`).join(', ');
+  if (!found.length) return null;
+  const restore = async () => {
+    setBusy(true);
+    for (const e of [...found].reverse()) await restoreBackup(e, openAsUnsaved).catch((error) => alert(`Die Sicherung von „${e.name}“ konnte nicht geladen werden.\n\n${error instanceof Error ? error.message : String(error)}`));
+    setBusy(false);
+  };
+  return (
+    <div className="notice" role="status">
+      <p>Nicht gespeicherte Arbeit gefunden: {found.length === 1 ? `${names}, ${when(found[0].at)}` : names}.</p>
+      <button className="primary" disabled={busy} onClick={() => void restore()}>{found.length > 1 ? 'Alle wiederherstellen' : 'Wiederherstellen'}</button>
+      <button disabled={busy} onClick={() => { if (confirm(`${found.length === 1 ? 'Sicherung' : 'Sicherungen'} ${names} endgültig löschen?`)) for (const e of found) void discardBackup(e); }}>Löschen</button>
+    </div>
+  );
+}
+
+
 export function Notices() {
-  const entry = useBackup((s) => s.found[0]);
+  const entry = useBackup((s) => s.found.length > 0);
   const gpuLost = useStore((s) => s.gpuLost);
   const missing = useMissingPacks(), tab = useStore((s) => s.tab), [hidden, hide] = useState('');
   if (gpuLost) return (
@@ -26,16 +45,7 @@ export function Notices() {
       <button onClick={() => hide(missing.join())}>Später</button>
     </div>
   ) : null;
-  const restore = () => restoreBackup(entry, openAsUnsaved).catch((e) => {
-    if (e !== openAsUnsaved.declined) alert(`Die Sicherung konnte nicht geladen werden.\n\n${e instanceof Error ? e.message : String(e)}`);
-  });
-  return (
-    <div className="notice" role="status">
-      <p>Nicht gespeicherte Arbeit gefunden: „{entry.name}“, {when(entry.at)}.</p>
-      <button className="primary" onClick={() => void restore()}>Wiederherstellen</button>
-      <button onClick={() => { if (confirm(`Sicherung „${entry.name}“ endgültig löschen?`)) void discardBackup(entry); }}>Löschen</button>
-    </div>
-  );
+  return <Leftovers />;
 }
 
 /** Statt eines leeren Fensters, falls die Oberfläche abstürzt oder der Browser kein WebGL kann. */

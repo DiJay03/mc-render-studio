@@ -5,7 +5,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 const ROOT = path.join(__dirname, 'app'), START = 'app://studio/index.html', NAME = 'MC Render Studio';
-let win = null, leaving = false;
+let win = null, leaving = false, files = null;
 
 // Eigene Adresse statt file://, damit Einstellungen und Sicherungen dauerhaft gespeichert werden.
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
@@ -66,7 +66,7 @@ function open() {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+  app.on('second-instance', (_, argv, cwd) => { void files?.opened(argv, cwd); if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.on('window-all-closed', () => app.quit());
   // Die Meldungen des Browsers nehmen Textfeldern unter Windows den Fokus, die des Systems nicht.
   ipcMain.on('message', (e, text, ask) => {
@@ -81,6 +81,7 @@ else {
       if (!file.startsWith(ROOT + path.sep)) return new Response('', { status: 403 });
       return net.fetch(pathToFileURL(file).toString()).catch(() => new Response('', { status: 404 }));
     });
+    files = require('./files.cjs')(() => win);
     open();
     require('./updates.cjs')(() => win, () => { leaving = true; });
   });

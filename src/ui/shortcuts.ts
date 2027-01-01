@@ -3,7 +3,8 @@ import { isLocked } from '../core/doc';
 import type { Vec3 } from '../core/nodes';
 import { useStore } from '../core/store';
 import { stage } from '../render/stage';
-import { openProject, saveProject } from './files';
+import { stepTab, useTabs } from '../core/tabs';
+import { closeTab, newProject, openProject, saveProject } from './files';
 
 const isTyping = (t: EventTarget | null) =>
   t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && !['checkbox', 'color', 'range'].includes(t.type));
@@ -27,14 +28,19 @@ export function useShortcuts() {
       if (e.key === 'F1') e.preventDefault();
       const s = useStore.getState();
       if (s.dialog === 'help' || document.querySelector('dialog[open]')) return;
-      const key = e.key.toLowerCase();
+      const key = e.key.toLowerCase(), { home } = useTabs.getState();
       const run = (fn: () => void) => { e.preventDefault(); fn(); };
 
       // Während einer Ziehbewegung würden Befehle in deren Undo-Schritt geraten.
       if (s.dragBase) { if (e.ctrlKey || e.metaKey) e.preventDefault(); return; }
       if (e.ctrlKey || e.metaKey) {
-        if (key === 's') return run(() => { (document.activeElement as HTMLElement | null)?.blur(); void saveProject(e.shiftKey); });
+        if (key === 'tab') return run(() => stepTab(e.shiftKey ? -1 : 1));
+        if (key === 'n') return run(newProject);
         if (key === 'o') return run(() => void openProject());
+        // Auf der Startseite gehören alle anderen Kürzel zu einem Projekt, das man nicht sieht.
+        if (home) return;
+        if (key === 'w') return run(() => closeTab());
+        if (key === 's') return run(() => { (document.activeElement as HTMLElement | null)?.blur(); void saveProject(e.shiftKey); });
         if (key === 'e') return run(() => s.set({ dialog: 'export' }));
         if (isTyping(e.target)) return;
         if (key === 'z') return run(e.shiftKey ? s.redo : s.undo);
@@ -45,6 +51,7 @@ export function useShortcuts() {
         return;
       }
       if (e.key === 'F1') return s.set({ dialog: 'help' });
+      if (home) return;
       if (isTyping(e.target) || e.altKey) return;
       if (e.code === 'Numpad0') return run(() => s.set({ through: !s.through }));
       if (e.code === 'Numpad1') return run(() => s.view('front'));

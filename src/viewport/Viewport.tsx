@@ -11,18 +11,43 @@ import { Builder } from './Builder';
 import { CameraView } from './CameraView';
 import { Gizmo } from './Gizmo';
 import { NodeView } from './NodeView';
-import { gizmo, sceneObjects } from './shared';
+import { gizmo, sceneObjects, waiting } from './shared';
+import { freeView } from '../core/tabs';
+
+const HOME = { position: [5, 3.5, 7] as [number, number, number], target: [0, 0.8, 0] as [number, number, number] };
+/** Jedes Projekt behält beim Wechsel der Tabs seine freie Ansicht. */
+function FreeView({ target }: { target: Vector3 }) {
+  const camera = useThree((s) => s.camera) as PerspectiveCamera, get = useThree((s) => s.get);
+  useEffect(() => {
+    freeView.read = () => ({ position: (waiting.free ?? camera).position.toArray(), target: target.toArray() });
+    freeView.apply = (v) => {
+      const view = (v as typeof HOME | null) ?? HOME, controls = get().controls as unknown as { target: Vector3; update: () => void } | null;
+      target.fromArray(view.target);
+      // Schaut gerade noch eine Kamera, stellt sie diese Ansicht beim Verlassen her.
+      const at = waiting.free ?? camera;
+      at.position.fromArray(view.position);
+      const look = camera.clone();
+      look.position.copy(at.position);
+      look.lookAt(target);
+      at.quaternion.copy(look.quaternion);
+      if (!waiting.free && controls) { controls.target.copy(target); controls.update(); }
+      get().invalidate();
+    };
+    return () => { freeView.read = () => null; freeView.apply = () => {}; };
+  }, [camera, get, target]);
+  return null;
+}
 
 export function Viewport() {
   const roots = useStore((s) => s.doc.roots);
   const world = useStore((s) => s.doc.world);
   const through = useStore((s) => (s.through ? renderCameraId(s.doc) : null));
   // Merkt sich den Drehpunkt der freien Ansicht, während durch die Kamera geschaut wird.
-  const [target] = useState(() => new Vector3(0, 0.8, 0));
+  const [target] = useState(() => new Vector3(...HOME.target));
   return (
     <Canvas
       flat frameloop="demand" shadows="percentage" dpr={[1, 2]}
-      camera={{ position: [5, 3.5, 7], fov: 40, near: 0.05, far: 500 }}
+      camera={{ position: HOME.position, fov: 40, near: 0.05, far: 500 }}
       onPointerMissed={(e) => {
         const { pickFocus, building, select } = useStore.getState();
         if (e.type === 'click' && !gizmo.hovered && !pickFocus && !building) select([]);
@@ -45,6 +70,7 @@ export function Viewport() {
         mouseButtons={{ LEFT: MOUSE.ROTATE, MIDDLE: MOUSE.ROTATE, RIGHT: MOUSE.PAN }}
       />}
       <ViewCommands />
+      <FreeView target={target} />
       {!through && <GizmoHelper alignment="top-right" margin={[56, 56]} renderPriority={2}>
         <GizmoViewport axisColors={['#d9534f', '#6fae4a', '#4a86d9']} labelColor="#14171c" />
       </GizmoHelper>}

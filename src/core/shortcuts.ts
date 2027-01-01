@@ -15,6 +15,6 @@ export const SHORTCUTS: { group: string; keys: [string, string][] }[] = [
     ['Strg+Z, Strg+Y', 'Rückgängig, Wiederholen'], ['Strg+D, Strg+G, Entf', 'Duplizieren, Gruppieren, Löschen'], ['H, F2', 'Aus-/Einblenden, Umbenennen'],
   ] },
   { group: 'Projekt', keys: [
-    ['Strg+S, Strg+Umschalt+S, Strg+O', 'Speichern, Speichern unter, Öffnen'], ['Strg+E', 'Bild exportieren'], ['F1 oder ?', 'Hilfe'],
+    ['Strg+S, Strg+Umschalt+S, Strg+O', 'Speichern, Speichern unter, Öffnen'], ['Strg+N, Strg+W', 'Neues Projekt, Projekt schließen'], ['Strg+Tab, Strg+Umschalt+Tab', 'Nächstes, voriges Projekt'], ['Strg+E', 'Bild exportieren'], ['F1 oder ?', 'Hilfe'],
   ] },
 ];

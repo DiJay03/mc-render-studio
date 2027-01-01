@@ -36,6 +36,7 @@ export function HelpDialog() {
             </section>
           ))}
         </div>
+        <p className="muted">Mehrere Projekte: Jedes hat oben seinen Tab. Das Haus-Symbol zeigt die zuletzt geöffneten.</p>
         <p className="muted">Regler: ziehen oder die Zahl daneben anklicken und eintippen, Doppelklick stellt den Standardwert ein.</p>
         <p className="muted">Ausführliche Anleitung: README.md im Programmordner. Auf dem Mac gilt die Befehlstaste statt Strg.</p>
       </div>

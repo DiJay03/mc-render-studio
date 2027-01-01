@@ -4,7 +4,7 @@ Lokaler 3D-Editor und Renderer für Minecraft-Szenen. Version 2.0.
 
 ## Windows-Programm
 
-`MC-Render-Studio-Setup-2.5.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
+`MC-Render-Studio-Setup-2.6.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
 
 - **„Der Computer wurde durch Windows geschützt“:** Das Programm ist nicht signiert, deshalb kennt Windows es nicht. „Weitere Informationen“ > „Trotzdem ausführen“.
 - **Bisher im Browser gearbeitet?** Projektdateien lassen sich normal öffnen. Eigene Posen, Looks und Kameras im Browser über „Exportieren“ sichern und im Programm importieren.
@@ -61,6 +61,8 @@ Empfohlen sind Chrome oder Edge: Dort speichert Strg+S direkt in die geöffnete 
 | Strg+D, Strg+G, Entf | Duplizieren, Gruppieren, Löschen |
 | H, F2 | Aus-/Einblenden, Umbenennen |
 | Strg+S, Strg+Umschalt+S, Strg+O | Speichern, Speichern unter, Öffnen |
+| Strg+N, Strg+W | Neues Projekt, Projekt schließen |
+| Strg+Tab, Strg+Umschalt+Tab | Nächstes, voriges Projekt |
 | Strg+A, Esc | Alles auswählen, Auswahl aufheben |
 | Pfeiltasten, Bild auf/ab | Auswahl um einen Einrast-Schritt schieben |
 | Strg+E | Bild exportieren |
@@ -93,9 +95,11 @@ Regler: ziehen, mit den Pfeiltasten in kleinen Schritten ändern, Doppelklick st
 
 ## Speichern und Sicherung
 
-- **Speichern (Strg+S)** schreibt eine `.json`-Datei, in der auch alle Skins, Modelle und Bilder stecken.
+- **Mehrere Projekte:** Jedes offene Projekt hat oben einen Tab, mit eigenem Verlauf fürs Rückgängigmachen, eigener Auswahl und eigener Ansicht. „+“ oder Strg+N legt ein neues an, Strg+Tab wechselt, die mittlere Maustaste oder Strg+W schließt, Ziehen sortiert um. Ein gelber Punkt heißt: noch nicht gespeichert.
+- **Startseite (Haus-Symbol):** zeigt die zuletzt geöffneten Projekte mit Vorschaubild. Anklicken öffnet sie direkt. Projekte aus älteren Versionen einmal über „Projekt öffnen …“ wählen oder aufs Fenster ziehen, auch mehrere auf einmal.
+- **Speichern (Strg+S)** schreibt eine `.mcrs`-Datei, in der auch alle Skins, Modelle und Bilder stecken. Im Windows-Programm öffnet ein Doppelklick darauf das Projekt. Alte `.json`-Projekte lassen sich weiter öffnen und behalten ihre Endung.
 - **Automatische Sicherung:** Nicht gespeicherte Änderungen landen nach etwa einer Sekunde im Speicher des Browsers. Nach einem Absturz oder versehentlichem Schließen bietet der nächste Start sie an.
-  Sie ersetzt keine Projektdatei: Wer die Browserdaten löscht, löscht auch die Sicherung. Es bleiben höchstens die fünf neuesten.
+  Sie ersetzt keine Projektdatei: Wer die Browserdaten löscht, löscht auch die Sicherung. Jeder Tab hat seine eigene. Liegen gebliebene bleiben höchstens zwanzig erhalten.
 
 ## Figuren
 

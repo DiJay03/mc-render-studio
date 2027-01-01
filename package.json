@@ -1,6 +1,6 @@
 {
   "name": "mc-render-studio",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "description": "3D-Editor und Renderer für Minecraft-Szenen",
   "scripts": {
     "dev": "vite",

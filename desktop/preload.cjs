@@ -1,7 +1,16 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('desktop', {
   alert: (text) => ipcRenderer.sendSync('message', String(text), false),
   confirm: (text) => ipcRenderer.sendSync('message', String(text), true),
+  files: {
+    pick: () => ipcRenderer.invoke('files-pick'),
+    read: (path) => ipcRenderer.invoke('files-read', String(path)),
+    dropped: (file) => ipcRenderer.invoke('files-dropped', webUtils.getPathForFile(file)),
+    save: (path, name, text) => ipcRenderer.invoke('files-save', path, String(name), String(text)),
+    reveal: (path) => ipcRenderer.invoke('files-reveal', String(path)),
+    waiting: () => ipcRenderer.invoke('files-waiting'),
+    on: (f) => { const l = (_, files) => f(files); ipcRenderer.on('files-opened', l); return () => ipcRenderer.removeListener('files-opened', l); },
+  },
   updates: {
     get: () => ipcRenderer.invoke('update-get'),
     check: () => ipcRenderer.invoke('update-check'),

@@ -5,7 +5,7 @@ import { cameraPose, movePose, orbitPose, pivotDistance, scaleFov, setCameraPose
 import { isLocked } from '../core/doc';
 import { useStore } from '../core/store';
 import { framePart } from './frame';
-import { gizmo } from './shared';
+import { gizmo, waiting } from './shared';
 
 /** Blick durch die Render-Kamera. Ziehen und Mausrad bewegen hier die Kamera selbst. */
 export function CameraView({ id }: { id: string }) {
@@ -15,7 +15,9 @@ export function CameraView({ id }: { id: string }) {
   // Die freie Ansicht kommt beim Verlassen unverändert zurück.
   useLayoutEffect(() => {
     const free = { position: camera.position.clone(), quaternion: camera.quaternion.clone(), fov: camera.fov };
+    waiting.free = free;
     return () => {
+      waiting.free = null;
       camera.position.copy(free.position);
       camera.quaternion.copy(free.quaternion);
       camera.fov = free.fov;

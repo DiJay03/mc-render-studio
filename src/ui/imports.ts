@@ -10,6 +10,8 @@ import { importBackdrop } from './backdrops';
 import { importBlock } from './blocks';
 import { importPack, isPackFile, usePacks } from './packs';
 import { importItem, loadItem } from './items';
+import { useTabs } from '../core/tabs';
+import { isProjectFile, openDropped } from './files';
 import { importSkin, importSkinData, looksLikeSkin, readPng } from './skins';
 
 export async function importBbmodel(file: File, characterId: string | null = null) {
@@ -76,10 +78,16 @@ export function useFileDrop() {
       if (!hasFiles(e)) return;
       e.preventDefault();
       if (stage.exporting) return;
+      // Den Zugriff auf die Datei gibt es nur, solange das Loslassen verarbeitet wird.
+      const handles = new Map([...e.dataTransfer!.items].filter((i) => i.kind === 'file').map((i) => [i.getAsFile()?.name, (i as { getAsFileSystemHandle?: () => Promise<unknown> }).getAsFileSystemHandle?.()]));
+      const files = [...e.dataTransfer!.files], projects = files.filter((f) => isProjectFile(f.name)), others = files.filter((f) => !isProjectFile(f.name));
+      for (const f of projects) await openDropped(f, handles.get(f.name));
+      if (!others.length) return;
+      useTabs.setState({ home: false });
       const { doc, selection } = useStore.getState();
       const active = selection[selection.length - 1] ?? null;
       let target = characterOf(doc, active)?.id ?? null;
-      for (const file of [...e.dataTransfer!.files]) {
+      for (const file of others) {
         if (isPackFile(file)) { if (await importPack(file)) useStore.getState().set({ tab: 'packs' }); continue; }
         if (active && doc.nodes[active]?.type === 'blocks' && /\.png$/i.test(file.name)) { await importBlock(file); continue; }
         if (SCHEMATIC.test(file.name)) { await importSchematic(file); continue; }

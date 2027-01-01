@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { useStore } from '../core/store';
 import { Icon } from './icons';
-import { saveProject } from './files';
+import { isDirty, useTabs } from '../core/tabs';
+import { saveAll } from './files';
 
 /** Zustand der Aktualisierung, wie ihn das Windows-Programm meldet (desktop/updates.cjs). */
 export interface UpdateState { version: string; source: string; phase: 'idle' | 'checking' | 'current' | 'available' | 'loading' | 'ready' | 'error'; next?: string; notes?: string; percent?: number; error?: string }
@@ -28,7 +29,8 @@ export function UpdateButton() {
 
 export function UpdateDialog() {
   const { state, open } = useUpdates(), ref = useRef<HTMLDialogElement>(null), [source, setSource] = useState<string | null>(null);
-  const dirty = useStore((s) => s.doc !== s.savedDoc);
+  useStore((s) => s.doc !== s.savedDoc);
+  const dirty = useTabs((s) => s.tabs).some(isDirty);
   const close = () => useUpdates.setState({ open: false });
   useEffect(() => { if (open) ref.current?.showModal(); }, [open]);
   if (!open || !state || !bridge) return null;
@@ -51,7 +53,7 @@ export function UpdateDialog() {
         </div>
         <div className="buttons">
           {phase === 'available' && <button className="primary" onClick={() => void bridge.load()}>Updaten</button>}
-          {phase === 'ready' && dirty && <button onClick={() => void saveProject()}>Projekt speichern</button>}
+          {phase === 'ready' && dirty && <button onClick={() => void saveAll()}>Projekte speichern</button>}
           {phase === 'ready' && <button className="primary" onClick={() => { if (!dirty || confirm('Es gibt ungespeicherte Änderungen.\n\nTrotzdem jetzt neu starten? Sie gehen dabei verloren.')) void bridge.install(); }}>Neu starten und installieren</button>}
           {state.source && ['idle', 'current', 'error'].includes(phase) && <button onClick={() => void bridge.check()}>Jetzt suchen</button>}
         </div>

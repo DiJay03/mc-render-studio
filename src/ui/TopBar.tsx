@@ -1,4 +1,5 @@
 import { useStore, type Tool } from '../core/store';
+import { useTabs } from '../core/tabs';
 import { Icon, type IconName } from './icons';
 import { useBackup } from './backup';
 import { UpdateButton } from './Updates';
@@ -14,12 +15,12 @@ const TOOLS: { tool: Tool; label: string; key: string }[] = [
 
 export function TopBar() {
   const s = useStore();
-  const backup = useBackup();
+  const backup = useBackup(), home = useTabs((t) => t.home);
   const dirty = s.doc !== s.savedDoc;
   return (
-    <header className="topbar">
+    <header className="topbar" inert={home}>
       <div className="bar-part">
-        <button onClick={newProject}>Neu</button>
+        <button onClick={newProject} title="Strg+N, öffnet einen neuen Tab">Neu</button>
         <button onClick={() => void openProject()} title="Strg+O">Öffnen</button>
         <button onClick={(e) => void saveProject(e.shiftKey)} title="Strg+S, mit Umschalt: Speichern unter">Speichern</button>
         <input

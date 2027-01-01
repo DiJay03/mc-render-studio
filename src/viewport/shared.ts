@@ -1,4 +1,7 @@
-import type { Object3D } from 'three';
+import type { Object3D, Quaternion, Vector3 } from 'three';
+
+/** Die freie Ansicht, während durch eine Kamera geschaut wird. Beim Verlassen kommt sie zurück. */
+export const waiting: { free: { position: Vector3; quaternion: Quaternion; fov: number } | null } = { free: null };
 
 /** Verbindung zwischen Szenenknoten und ihren Three.js-Objekten (z. B. für „Auf Auswahl fokussieren“). */
 export const sceneObjects = new Map<string, Object3D>();

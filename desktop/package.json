@@ -1,7 +1,7 @@
 {
   "name": "mc-render-studio-desktop",
   "productName": "MC Render Studio",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "description": "3D-Editor und Renderer für Minecraft-Szenen",
   "author": "MC Render Studio",
   "private": true,
@@ -32,6 +32,7 @@
       "main.cjs",
       "preload.cjs",
       "updates.cjs",
+      "files.cjs",
       "app/**/*"
     ],
     "electronLanguages": [
@@ -56,7 +57,16 @@
         "de_DE"
       ],
       "language": "1031"
-    }
+    },
+    "fileAssociations": [
+      {
+        "ext": "mcrs",
+        "name": "MC Render Studio Projekt",
+        "description": "MC Render Studio Projekt",
+        "role": "Editor",
+        "icon": "build/icon.ico"
+      }
+    ]
   },
   "updateSource": "DiJay03/mc-render-studio",
   "dependencies": {
