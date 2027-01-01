@@ -13,13 +13,26 @@ export const EDGES = /* glsl */ `
   uniform sampler2D tColor, tInfo, tDepth;
   uniform mat4 uInvProj;
   uniform vec2 uTexel;
-  uniform float uOutline, uOutlineWidth, uSeam, uHighlight, uHighlightWidth, uShadowSaturation, uContourLight;
+  uniform float uShadowSaturation;
+  /** Linien je Objekt: Zeile 0 = Look. Welche Zeile gilt, steht in tStyle. */
+  uniform sampler2D tStyle, tStyles;
+  uniform bool uStyled;
+  float uOutline, uOutlineWidth, uSeam, uHighlight, uHighlightWidth, uContourLight;
   uniform vec3 uSunView;
   /** Helle Linien nur an Kanten, die zur Sonne zeigen, dafür auch am Umriss */
-  uniform bool uSunEdges;
+  bool uSunEdges;
   /** Eigene Linienfarben: rgb und wie stark sie gelten; Helligkeit 1 = wie berechnet */
-  uniform vec4 uInk, uShine;
-  uniform float uInkLight, uShineLight;
+  vec4 uInk, uShine;
+  float uInkLight, uShineLight;
+  void loadLines() {
+    int row = uStyled ? int(texture2D(tStyle, vUv).r + 0.5) : 0;
+    vec4 a = texelFetch(tStyles, ivec2(0, row), 0), b = texelFetch(tStyles, ivec2(1, row), 0), c = texelFetch(tStyles, ivec2(2, row), 0);
+    uOutline = a.x; uOutlineWidth = a.y; uSeam = a.z; uContourLight = a.w;
+    uHighlight = b.x; uHighlightWidth = b.y; uInkLight = b.z; uShineLight = b.w;
+    uSunEdges = c.x > 0.5;
+    uInk = texelFetch(tStyles, ivec2(3, row), 0);
+    uShine = texelFetch(tStyles, ivec2(4, row), 0);
+  }
 
   uniform int uRimCount;
   uniform vec3 uRimDir[${MAX_RIMS}], uRimColor[${MAX_RIMS}];
@@ -256,6 +269,7 @@ export const EDGES = /* glsl */ `
   vec3 lines(vec4 color, float depth) {
     vec4 info = texture2D(tInfo, vUv);
     if (info.a < 0.4) return color.rgb;
+    loadLines();
     vec3 P = viewPos(vUv, depth), N = octDecode(info.xy);
     float eps = max(0.003, -P.z * 0.0005);
     float line = 0.0, glow = 0.0;

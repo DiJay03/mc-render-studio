@@ -6,6 +6,7 @@ import type { Cells } from './blocks';
 import { EFFECTS, effectOf, isSolid, type EffectKind } from './effects';
 import { ARMOR_FIELDS } from './armor';
 import { FACE_FIELDS } from './face';
+import { OBJECT_LINES } from './lines';
 import { isPackRef } from './pack';
 import { BIOMES } from './packBlocks';
 import { BUILTIN_ITEMS } from './items';
@@ -125,15 +126,15 @@ export const NODE_DEFS: Record<NodeType, NodeDef> = {
       ...surface,
       glow(),
       { key: 'glowSkin', label: 'Leucht-Skin', kind: 'asset', default: '', showIf: (p) => (p.glow as number) > 0 },
-      ...glowPixels, ...halo, ...FACE_FIELDS, ...ARMOR_FIELDS,
+      ...glowPixels, ...halo, ...OBJECT_LINES, ...FACE_FIELDS, ...ARMOR_FIELDS,
     ],
   },
   /** Körperteil einer Figur. Fest eingebaut: beweglich, aber nicht löschbar oder umhängbar. */
   bone: { label: 'Körperteil', scalable: true, fields: [{ key: 'part', label: 'Teil', kind: 'fixed', default: 'head', options: PARTS }, { key: 'bend', label: 'Beugen', kind: 'number', default: 0, min: -135, max: 135, step: 0.5, unit: '°' }] },
-  model: { label: 'Modell', scalable: true, fields: [...surface, glow(), ...glowPixels, ...halo] },
+  model: { label: 'Modell', scalable: true, fields: [...surface, glow(), ...glowPixels, ...halo, ...OBJECT_LINES] },
   cube: { label: 'Modellteil', scalable: true, fields: [glow()] },
-  group: { label: 'Gruppe', scalable: true, fields: [] },
-  box: { label: 'Würfel', scalable: true, fields: [color('#d9803f'), flat, glow(), ...surface, ...halo], initial: { position: [0, 0.5, 0] } },
+  group: { label: 'Gruppe', scalable: true, fields: [...OBJECT_LINES] },
+  box: { label: 'Würfel', scalable: true, fields: [color('#d9803f'), flat, glow(), ...surface, ...halo, ...OBJECT_LINES], initial: { position: [0, 0.5, 0] } },
   item: {
     label: 'Item', scalable: true, initial: { position: [0, 1, 0.6] },
     fields: [
@@ -144,7 +145,7 @@ export const NODE_DEFS: Record<NodeType, NodeDef> = {
       { key: 'hold', label: 'Griff', kind: 'choice', default: 'tool', options: [{ value: 'tool', label: 'Schräg (Werkzeug)' }, { value: 'straight', label: 'Gerade (Fackel, Essen)' }] },
       form('3d'),
       { key: 'thickness', label: 'Dicke', kind: 'number', default: 1, min: 0.1, max: 16, step: 0.05, unit: 'px', showIf: (p) => p.shape !== 'flat' },
-      flat, ...surface, glow(), ...glowPixels, ...halo,
+      flat, ...surface, glow(), ...glowPixels, ...halo, ...OBJECT_LINES,
     ],
   },
   text: {
@@ -162,7 +163,7 @@ export const NODE_DEFS: Record<NodeType, NodeDef> = {
       { key: 'depth', label: 'Tiefe', kind: 'number', default: 3, min: 0.2, max: 60, step: 0.1, unit: 'px' },
       { key: 'outline', label: 'Umrandung', kind: 'number', default: 0, min: 0, max: 6, step: 1, unit: 'px' },
       { key: 'outlineColor', label: 'Randfarbe', kind: 'color', default: '#1d2230', showIf: (p) => (p.outline as number) > 0 },
-      flat, ...surface, glow(), ...glowPixels, ...halo,
+      flat, ...surface, glow(), ...glowPixels, ...halo, ...OBJECT_LINES,
     ],
   },
   // Ein Hauch über dem Boden, damit sich beide Flächen nicht überlagern.
@@ -172,7 +173,7 @@ export const NODE_DEFS: Record<NodeType, NodeDef> = {
       { key: 'pack', label: 'Texturen', kind: 'pack', default: '' },
       { key: 'biome', label: 'Gras- und Laubfarbe', kind: 'choice', default: 'plains', options: options(Object.fromEntries(Object.entries(BIOMES).map(([k, b]) => [k, b.label]))), showIf: (p) => !!p.pack },
       { key: 'variation', label: 'Farbschwankung', kind: 'number', default: 20, min: 0, max: 100, step: 1, unit: '%' },
-      { ...glow(1), label: 'Leuchtende Blöcke' }, ...surface, ...halo,
+      { ...glow(1), label: 'Leuchtende Blöcke' }, ...surface, ...halo, ...OBJECT_LINES,
     ],
   },
   plant: {
@@ -189,7 +190,7 @@ export const NODE_DEFS: Record<NodeType, NodeDef> = {
       { key: 'count', label: 'Anzahl', kind: 'number', default: 1, min: 1, max: 60, step: 1 },
       { key: 'spread', label: 'Streuung', kind: 'number', default: 3, min: 0, max: 40, step: 0.05, unit: 'Blöcke', showIf: (p) => (p.count as number) > 1 },
       { ...seed, showIf: (p) => (p.count as number) > 1 },
-      ...surface, glow(), ...glowPixels, ...halo,
+      ...surface, glow(), ...glowPixels, ...halo, ...OBJECT_LINES,
     ],
   },
   water: {
@@ -208,7 +209,7 @@ export const NODE_DEFS: Record<NodeType, NodeDef> = {
       { key: 'style', label: 'Form', kind: 'choice', default: 'flat', options: [{ value: 'flat', label: 'Flache Platten' }, { value: 'puffy', label: 'Aufgetürmt' }] },
       percent('amount', 'Bedeckung', 30), percent('opacity', 'Deckkraft', 100),
       { key: 'size', label: 'Stückgröße', kind: 'number', default: 1.5, min: 0.25, max: 16, step: 0.02, unit: 'Blöcke' },
-      seed, glow(0.25), ...ground,
+      seed, glow(0.25), ...ground, ...OBJECT_LINES,
     ],
   },
   moon: {
@@ -238,7 +239,7 @@ export const NODE_DEFS: Record<NodeType, NodeDef> = {
       { ...percent('opacity', 'Deckkraft', 100), showIf: (p) => sprites(p) || effect('smoke', 'streaks')(p) },
       seed, glow(),
       { key: 'light', label: 'Beleuchtet Umgebung', kind: 'number', default: 0, min: 0, max: 1000, step: 0.2 },
-      ...ground.map((f): Field => (f.key === 'castShadow' ? { ...f, showIf: (p) => !sprites(p) } : f)), ...halo,
+      ...ground.map((f): Field => (f.key === 'castShadow' ? { ...f, showIf: (p) => !sprites(p) } : f)), ...halo, ...OBJECT_LINES,
     ],
   },
   shaft: {
@@ -272,9 +273,10 @@ export const NODE_DEFS: Record<NodeType, NodeDef> = {
         { key: 'fleckColor', label: 'Farbe der Flecken', kind: 'color', default: '#a3adb9' }, { key: 'fleckColor2', label: 'Zweite Fleckenfarbe', kind: 'color', default: '#667080' },
         { key: 'fleckSize', label: 'Fleckengröße', kind: 'number', default: 0.3, min: 0.02, max: 10, step: 0.01, unit: 'Blöcke' }, seed,
       ].map((f) => ({ ...f, showIf: (p: Record<string, PropValue>) => (p.flecks as number) > 0 }) as Field),
+      ...OBJECT_LINES,
     ],
   },
-  stage: { label: 'Studio-Bühne', scalable: true, initial: { position: [0, 0.005, 0], scale: [12, 12, 12] }, fields: [color('#c9ced6'), ...ground] },
+  stage: { label: 'Studio-Bühne', scalable: true, initial: { position: [0, 0.005, 0], scale: [12, 12, 12] }, fields: [color('#c9ced6'), ...ground, ...OBJECT_LINES] },
   particles: {
     label: 'Partikel', scalable: true, initial: { position: [0, 1.5, 0], scale: [7, 3, 7] },
     fields: [

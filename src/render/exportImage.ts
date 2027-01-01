@@ -1,5 +1,6 @@
 import type { PerspectiveCamera, Texture } from 'three';
 import { lensOf, subjectCenter, makeCamera, renderCameraId, scaleFov } from '../core/camera';
+import { lineReach } from '../core/lines';
 import { useStore } from '../core/store';
 import { backdropReady, backdropView } from './backdrop';
 import { AO_REACH, BLOOM_HEIGHT, hasHalo, Pipeline, type Halo } from './Pipeline';
@@ -29,9 +30,10 @@ export async function renderImage({ source, samples, transparent, tile = 2048 }:
   const lens = id ? lensOf(doc, id) : null;
   const passes = lens ? samples * 4 : samples;
 
+  const lines = lineReach(doc.look, doc.nodes);
   // Kacheln überlappen sich so weit, wie Konturen, Lichtkanten und Kontaktschatten reichen, damit an den Nähten nichts abreißt.
-  const margin = Math.ceil((Math.max(doc.look.outlineWidth, doc.look.highlightWidth, ...Object.values(doc.nodes).map((n) => (n.type === 'rim' ? (n.props.edgeWidth as number) : 0))) * height) / 1080) + 2;
-  const overlap = Math.max(margin, doc.look.ao > 0 || doc.look.sunEdges ? Math.ceil(AO_REACH * height) : 0);
+  const margin = Math.ceil((Math.max(lines.width, ...Object.values(doc.nodes).map((n) => (n.type === 'rim' ? (n.props.edgeWidth as number) : 0))) * height) / 1080) + 2;
+  const overlap = Math.max(margin, doc.look.ao > 0 || lines.sunEdges ? Math.ceil(AO_REACH * height) : 0);
   const step = Math.min(tile, gl.capabilities.maxTextureSize - 2 * overlap);
   const tiles: { x: number; y: number; w: number; h: number }[] = [];
   for (let y = 0; y < height; y += step) for (let x = 0; x < width; x += step) tiles.push({ x, y, w: Math.min(step, width - x), h: Math.min(step, height - y) });

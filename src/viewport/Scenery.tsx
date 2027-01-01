@@ -11,7 +11,7 @@ import { useStore } from '../core/store';
 import { CONTENT } from '../render/layers';
 import { passShape } from '../render/LookMaterial';
 import { useItemImage, useItemImages } from '../ui/items';
-import { col, flag, num, Outline, Pixels, Sprites, UNLIT, useHalo } from './parts';
+import { col, flag, num, Outline, Pixels, Sprites, UNLIT, useEdging } from './parts';
 
 type Props = { node: SceneNode; selected: boolean };
 const FLAT = { LOOK_FLAT: '' }, PLAIN = { LOOK_PLAIN: '' }, SKY_BODY = { ...UNLIT, LOOK_SKY: '' }, SKY_CLOUD = { ...FLAT, LOOK_SKY: '' };
@@ -32,10 +32,10 @@ export function Blocks({ node, selected }: Props) {
   useEffect(() => () => atlas.texture.dispose(), [atlas]);
   const geometry = useMemo(() => buildBlocks(cells, atlas, variation), [cells, atlas, variation]);
   useEffect(() => () => geometry.dispose(), [geometry]);
-  const halo = useHalo(node.id);
+  const edging = useEdging(node.id);
   const box = cellBox(cells);
   if (!box) return selected ? <Outline min={[0, 0, 0]} max={[1, 1, 1]} /> : null;
-  const shared = { vertexColors: true, map: atlas.texture, defines: FLAT, ...halo };
+  const shared = { vertexColors: true, map: atlas.texture, defines: FLAT, ...edging };
   return (
     <>
       <mesh userData={BUILD_ON} geometry={geometry} layers={CONTENT} onBeforeRender={passShape} castShadow={flag(node, 'castShadow')} receiveShadow={flag(node, 'receiveShadow')}>

@@ -1,4 +1,5 @@
 import type { Doc } from './doc';
+import { LINE_GROUPS } from './lines';
 import { NODE_DEFS, readField, type Field, type PropValue } from './nodes';
 import { mix, rgb } from './pixels';
 import type { World } from './world';
@@ -39,8 +40,7 @@ export const LOOK_GROUPS: { label: string; fields: LookField[] }[] = [
     n('shadowSaturation', 'Farbsatte Schatten', 0.47, 1.5), n('gradient', 'Verlauf über Körperteile', 0.14, 0.6), n('faceGradient', 'Verlauf je Fläche', 0, 1),
     n('ao', 'Kontaktschatten', 0, 1), n('aoRadius', 'Reichweite', 0.5, 3, 0.01, { min: 0.05, unit: 'Blöcke', needs: 'ao' }),
   ] },
-  { label: 'Außenkontur (dunkle Linien)', fields: [n('outline', 'Stärke', 0.75, 1), n('outlineWidth', 'Dicke', 1.3, 12, 0.05), n('outlineLight', 'Helligkeit', 1, 6), n('outlineTint', 'Eigene Farbe', 0, 1), { key: 'outlineColor', label: 'Farbe', kind: 'color', default: '#000000', showIf: (p) => (p.outlineTint as number) > 0 }, n('contourLight', 'Hell zum Licht', 0, 1), n('seam', 'Nähte der 2. Schicht', 0.35, 1)] },
-  { label: 'Innenkanten (helle Linien)', fields: [{ key: 'sunEdges', label: 'Folgen der Sonne', kind: 'bool', default: false }, n('highlight', 'Stärke', 0.7, 1), n('highlightWidth', 'Dicke', 0.75, 12, 0.05), n('highlightLight', 'Helligkeit', 1, 6), n('highlightTint', 'Eigene Farbe', 0, 1), { key: 'highlightColor', label: 'Farbe', kind: 'color', default: '#ffffff', showIf: (p) => (p.highlightTint as number) > 0 }] },
+  ...LINE_GROUPS,
   { label: 'Lichtschein', fields: [
     n('bloom', 'Stärke', 0, 3), n('bloomThreshold', 'Ab Helligkeit', 0.9, 4, 0.01, { needs: 'bloom' }), n('bloomRadius', 'Ausbreitung', 0.6, 1, 0.01, { needs: 'bloom' }),
     n('haloSize', 'Breite der Leuchtränder', 0.25, 1),

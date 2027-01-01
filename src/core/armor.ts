@@ -1,7 +1,8 @@
 import type { Field, PropValue } from './nodes';
-import { overlayImage, rgb, tintImage, type PixelImage } from './pixels';
+import { blankImage, overlayImage, rgb, tintImage, type PixelImage } from './pixels';
 import { FACES, faceCells, normalizeSkin, PART_DEFS, pixelAt, type Face, type Part, type SkinPixels } from './skin';
 import type { Vec3 } from './nodes';
+import { drawTrim, KEY_PALETTE, paintTrim, paletteOf, PATTERNS, TRIM_MATERIALS, type Pattern, type Trim, type TrimMaterial } from './trims';
 
 /** Rüstung liegt wie im Spiel als aufgeblasene Hülle um die Körperteile. Bilder haben das alte Skin-Format (64 × 32). */
 type Props = Record<string, PropValue>;
@@ -11,12 +12,33 @@ export const SLOTS = { armorHead: 'Helm', armorBody: 'Brustpanzer', armorLegs: '
 export type Slot = keyof typeof SLOTS;
 export const wearsArmor = (p: Props) => Object.keys(SLOTS).some((s) => p[s] !== 'none');
 
+export const LEATHER = '#a06540';
+export const trimKey = (slot: string) => `${slot}Trim`;
+export const trimMaterialKey = (slot: string) => `${slot}TrimMaterial`;
+export const colorKey = (slot: string) => `${slot}Color`;
+/** Die 16 Farbstoffe des Spiels. */
+export const DYES: [string, string][] = [['#f9fffe', 'Weiß'], ['#9d9d97', 'Hellgrau'], ['#474f52', 'Grau'], ['#1d1d21', 'Schwarz'], ['#835432', 'Braun'], ['#b02e26', 'Rot'], ['#f9801d', 'Orange'], ['#fed83d', 'Gelb'], ['#80c71f', 'Hellgrün'], ['#5e7c16', 'Grün'], ['#169c9c', 'Türkis'], ['#3ab3da', 'Hellblau'], ['#3c44aa', 'Blau'], ['#8932b8', 'Violett'], ['#c74ebd', 'Magenta'], ['#f38baa', 'Rosa']];
+
+/** Wie ein angezogenes Teil aussieht. */
+export interface Piece { material: Material; legs: boolean; tint: string; trim: Trim | null }
+export const pieceOf = (p: Props, slot: Slot): Piece => ({
+  material: p[slot] as Material, legs: slot === 'armorLegs', tint: p[slot] === 'leather' ? (p[colorKey(slot)] as string) : '',
+  trim: p[trimKey(slot)] === 'none' ? null : { pattern: p[trimKey(slot)] as Pattern, material: p[trimMaterialKey(slot)] as TrimMaterial },
+});
+export const pieceKey = ({ material, legs, tint, trim }: Piece) => [material, legs, tint, trim?.pattern, trim && trim.material].join();
+/** Bis 2.4 hatte Leder eine gemeinsame Farbe für alle Teile. */
+export const splitLeather = (p: Record<string, unknown>) => (typeof p.armorColor === 'string' ? { ...Object.fromEntries(Object.keys(SLOTS).map((s) => [colorKey(s), p.armorColor])), ...p } : p);
+
 export const ARMOR_FIELDS: Field[] = [
   ...Object.entries(SLOTS).map(([key, label]): Field => ({
     key, label, kind: 'choice', default: 'none',
     options: [{ value: 'none', label: 'Keine' }, ...Object.entries(MATERIALS).map(([value, name]) => ({ value, label: name })), ...(key === 'armorHead' ? [{ value: 'turtle', label: 'Schildkrötenpanzer' }] : [])],
   })),
-  { key: 'armorColor', label: 'Lederfarbe', kind: 'color', default: '#a06540', showIf: (p) => Object.keys(SLOTS).some((s) => p[s] === 'leather') },
+  ...Object.entries(SLOTS).flatMap(([key, label]): Field[] => [
+    { key: trimKey(key), label: `${label}: Besatz`, kind: 'choice', default: 'none', options: [{ value: 'none', label: 'Keiner' }, ...Object.entries(PATTERNS).map(([value, name]) => ({ value, label: name }))] },
+    { key: trimMaterialKey(key), label: `${label}: Besatz aus`, kind: 'choice', default: 'gold', options: Object.entries(TRIM_MATERIALS).map(([value, name]) => ({ value, label: name })) },
+    { key: colorKey(key), label: `${label}: Lederfarbe`, kind: 'color', default: LEATHER },
+  ]),
   { key: 'armorPack', label: 'Texturen', kind: 'pack', default: '', showIf: wearsArmor },
 ];
 export const ARMOR_KEYS = new Set(ARMOR_FIELDS.map((f) => f.key));
@@ -35,12 +57,16 @@ export function armorTextures(material: Material, legs: boolean): { base: string
   const now = `entity/equipment/humanoid${legs ? '_leggings' : ''}/${material === 'turtle' ? 'turtle_scute' : material}`, old = `models/armor/${material}_layer_${legs ? 2 : 1}`;
   return [now, old].map((base) => ({ base, ...(material === 'leather' && { over: `${base}_overlay` }) }));
 }
-/** Macht aus dem Bild eine Hülle im Skin-Format. Leder ist grau und bekommt erst hier seine Farbe. */
-export function armorSkin(image: PixelImage, over: PixelImage | null, tint: string | null): SkinPixels | null {
-  // Alle Maße der Hülle sind Vielfache von 4, deshalb gehen auch Zwischengrößen wie 96 × 48.
-  if (image.width % 16 || image.width < 64 || (image.height !== image.width / 2 && image.height !== image.width)) return null;
+/** Alle Maße der Hülle sind Vielfache von 4, deshalb gehen auch Zwischengrößen wie 96 × 48. */
+export const fitsArmor = ({ width, height }: PixelImage) => width % 16 === 0 && width >= 64 && (height === width / 2 || height === width);
+/** Oben liegt alles, was Rüstung braucht. So passen auch quadratische Bilder zu halbhohen. */
+const upperHalf = (i: PixelImage): PixelImage => (i.height === i.width ? { width: i.width, height: i.width / 2, data: i.data.slice(0, i.data.length / 2) } : i);
+/** Macht aus dem Bild eine Hülle im Skin-Format. Leder ist grau und bekommt erst hier seine Farbe, zuletzt kommt der fertig gefärbte Besatz darauf. */
+export function armorSkin(image: PixelImage, over: PixelImage | null, tint: string | null, trim: PixelImage | null = null): SkinPixels | null {
+  if (!fitsArmor(image)) return null;
   let all = tint ? tintImage(image, tint) : image;
   if (over) all = overlayImage(all, over);
+  if (trim) all = overlayImage(upperHalf(all), upperHalf(trim));
   // Sehr feine Packs werden vergröbert, sonst hätte eine Figur Hunderttausende Flächen.
   if (all.width > 256) {
     const f = all.width / 256, small = { width: 256, height: all.height / f, data: new Uint8ClampedArray(256 * (all.height / f) * 4) };
@@ -57,11 +83,24 @@ const TONES: Record<Material, string[]> = {
   netherite: ['#2a272a', '#413c40', '#575156', '#7d757b', '#6b4a3a'], turtle: ['#2f6b2f', '#478f3f', '#62ad50', '#8fd070', '#c9b98a'],
 };
 const drawn = new Map<string, SkinPixels>();
+const plain = new Map<string, PixelImage>();
+/** Eigener Besatz über der eigenen Zeichnung. Ketten haben Löcher, dort zählt die Form des Eisenteils. */
+export const drawnTrim = ({ material, legs, trim }: Piece): PixelImage | null =>
+  trim && paintTrim(drawTrim(trim.pattern, legs, armorImage(material === 'chainmail' ? 'iron' : material, legs)), KEY_PALETTE, paletteOf(trim.material, trim.material === material));
 /** Eigene Zeichnung, wenn kein Texturepack gewählt ist oder darin das Teil fehlt. */
-export function drawnArmor(material: Material, legs: boolean, tint: string): SkinPixels {
-  const key = [material, legs, material === 'leather' ? tint : ''].join(), known = drawn.get(key);
+export function drawnArmor(piece: Piece): SkinPixels {
+  const key = pieceKey(piece), known = drawn.get(key);
   if (known) return known;
-  const image: PixelImage = { width: 64, height: 32, data: new Uint8ClampedArray(64 * 32 * 4) }, tones = TONES[material].map(rgb), [LOW, MID, HIGH, SHINE, TRIM] = [0, 1, 2, 3, 4];
+  const skin = armorSkin(armorImage(piece.material, piece.legs), null, piece.tint || null, drawnTrim(piece))!;
+  drawn.set(key, skin);
+  // Beim Ziehen an der Farbe entstehen viele Zwischenstände.
+  if (drawn.size > 120) drawn.delete(drawn.keys().next().value!);
+  return skin;
+}
+export function armorImage(material: Material, legs: boolean): PixelImage {
+  const key = [material, legs].join(), known = plain.get(key);
+  if (known) return known;
+  const image = blankImage(64, 32), tones = TONES[material].map(rgb), [LOW, MID, HIGH, SHINE, TRIM] = [0, 1, 2, 3, 4];
   const paint = (part: Part, fn: (side: 'front' | 'back' | 'side' | 'top' | 'bottom', c: Vec3, f: Face) => number | null) => {
     const { size, uv } = PART_DEFS[part];
     for (const f of FACES) for (const c of faceCells(f, size)) {
@@ -98,9 +137,6 @@ export function drawnArmor(material: Material, legs: boolean, tint: string): Ski
     paint('armR', (side, [x, y]) => (side === 'bottom' ? null : side === 'top' ? HIGH : y < 6 ? null : y === 6 ? TRIM : y === 11 ? SHINE : shade(x, y, 7, 12)));
     paint('legR', (side, [x, y]) => (side === 'top' ? null : side === 'bottom' ? LOW : y > 5 ? null : y === 5 ? TRIM : y === 0 ? LOW : side === 'front' && y < 3 ? (y === 2 ? SHINE : HIGH) : shade(x, y, 0, 9)));
   }
-  const skin = armorSkin(image, null, material === 'leather' ? tint : null)!;
-  drawn.set(key, skin);
-  // Beim Ziehen an der Farbe entstehen viele Zwischenstände.
-  if (drawn.size > 60) drawn.delete(drawn.keys().next().value!);
-  return skin;
+  plain.set(key, image);
+  return image;
 }

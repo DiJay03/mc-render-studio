@@ -1,3 +1,4 @@
+import type { Lines } from '../core/lines';
 import { extend, type ThreeElement } from '@react-three/fiber';
 import { Color, Matrix4, MeshLambertMaterial, Sphere, Vector3, Vector4, type Box3, type BufferGeometry, type Material, type MeshLambertMaterialParameters } from 'three';
 
@@ -24,7 +25,13 @@ export const lookUniforms = {
  *  Zweite Ausgabe für die Kantenerkennung: Normale (xyz → oktaedrisch xy) und Anteil direkten Lichts. */
 export class LookMaterial extends MeshLambertMaterial {
   private readonly own = { uCenter: { value: new Vector3() }, uRadius: { value: 1 }, uHalf: { value: new Vector3(1, 1, 1) }, uGlow: { value: 0 }, uGlowColor: { value: new Color(1, 1, 1) }, uGlowRange: { value: 1 },
-    uHalo: { value: 0 }, uHaloColor: { value: new Color(1, 1, 1) }, uFleck: { value: new Vector3(0, 0.12, 1) }, uFleckA: { value: new Color(1, 1, 1) }, uFleckB: { value: new Color(0, 0, 0) } };
+    uHalo: { value: 0 }, uHaloColor: { value: new Color(1, 1, 1) }, uFleck: { value: new Vector3(0, 0.12, 1) }, uFleckA: { value: new Color(1, 1, 1) }, uFleckB: { value: new Color(0, 0, 0) }, uStyle: { value: 0 }, uOwnReach: { value: 0 } };
+  private ownLines: Lines | null = null;
+
+  /** Eigene Linien statt der des Looks. Die Pipeline gibt ihnen mit `setStyle` eine Nummer. */
+  get lines() { return this.ownLines; }
+  set lines(v: Lines | null) { this.ownLines = v; if (!v) this.setStyle(0, 0); }
+  setStyle(index: number, reach: number) { this.own.uStyle.value = index; this.own.uOwnReach.value = reach; }
 
   /** Leuchtstärke. Welche Pixel leuchten, sagt `defines={{ LOOK_GLOWMAP: '' }}` (Farbe je Ecke) oder die Ähnlichkeit zu `glowColor`. */
   get glow() { return this.own.uGlow.value; }
@@ -97,6 +104,8 @@ export class LookMaterial extends MeshLambertMaterial {
         .replace('#include <common>', `#include <common>
           layout(location = 1) out highp vec4 gInfo;
           layout(location = 2) out highp vec4 gHalo;
+          layout(location = 3) out highp vec4 gStyle;
+          uniform float uStyle, uOwnReach;
           varying vec3 vRim;
           uniform float uHighlightReach;
           /** Liegt in dieser Richtung ein dünner Rand näher als best Bildpunkte? Merkt sich dann die Richtung dorthin. */
@@ -186,7 +195,7 @@ export class LookMaterial extends MeshLambertMaterial {
           #ifdef OPAQUE
           if (vRim.x > 0.5) gInfo.a = 0.9;
           else {
-            float wallDist = uHighlightReach; vec2 wallTo = vec2(0.0);
+            float wallDist = uOwnReach > 0.0 ? uOwnReach : uHighlightReach; vec2 wallTo = vec2(0.0);
             wallNear(vRim.y, wallDist, wallTo); wallNear(vRim.z, wallDist, wallTo);
             if (dot(wallTo, wallTo) > 0.5) gInfo.a = 2.0 + fract(atan(wallTo.y, wallTo.x) / 6.2831853 + 1.0);
           }
@@ -200,10 +209,11 @@ export class LookMaterial extends MeshLambertMaterial {
           #ifdef LOOK_SKY
             gInfo.z = -gInfo.z - 0.05; // Kennzeichen: gehört zum Himmel, Nebelwände lassen es aus
           #endif
+          gStyle = vec4(uStyle, 0.0, 0.0, 1.0);
           #ifdef LOOK_SHEER
             // Licht in der Luft: Kanten und Leuchtränder dahinter bleiben, wie sie sind.
             gInfo.a = 0.0;
-            gHalo = vec4(0.0);
+            gHalo = gStyle = vec4(0.0);
           #endif
           #ifdef LOOK_CATCHER
             // Wie viel Licht fehlt hier im Vergleich zu einer Szene ohne Schatten?
@@ -245,6 +255,7 @@ export class LookMaterial extends MeshLambertMaterial {
             #endif
             // Alpha 0 lässt die Kantendaten dahinter unberührt.
             gInfo.a = 0.0;
+            gStyle = vec4(0.0);
           #endif`)
         .replace('#include <lights_lambert_fragment>', `
           #ifdef LOOK_CATCHER

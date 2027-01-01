@@ -6,6 +6,7 @@ import { NODE_DEFS, type Field, type PropValue, type SceneNode, type Vec3 } from
 import { useEffect } from 'react';
 import { ARMOR_KEYS } from '../core/armor';
 import { ArmorPanel } from './armor';
+import { OBJECT_LINE_KEYS } from '../core/lines';
 import { FACE_KEYS } from '../core/face';
 import { FacePanel } from './FacePanel';
 import { FogWalls } from './FogWalls';
@@ -20,6 +21,7 @@ import { CameraPanel } from './CameraPanel';
 import { PosePanel } from './PosePanel';
 import { FieldRow } from './FieldRow';
 import { LookPanel } from './LookPanel';
+import { LinesPanel } from './LinesPanel';
 import { ModelPanel } from './ModelPanel';
 import { changeItem } from './items';
 import { ItemPicker } from './ItemPicker';
@@ -80,7 +82,7 @@ function NodeInspector({ node, locked, count }: { node: SceneNode; locked: boole
     else if (f.key === 'hold') apply((d) => changeItem(d, node.id, { hold: v }));
     else setProp(node.id, f.key, v);
   };
-  const shown = def.fields.filter((f) => !(node.type === 'character' && (FACE_KEYS.has(f.key) || ARMOR_KEYS.has(f.key))) && (!f.showIf || f.showIf(node.props)));
+  const shown = def.fields.filter((f) => !OBJECT_LINE_KEYS.has(f.key) && !(node.type === 'character' && (FACE_KEYS.has(f.key) || ARMOR_KEYS.has(f.key))) && (!f.showIf || f.showIf(node.props)));
   const fields = shown.length > 0 && !bone && ['', 'Ringe der Sonne', 'Leuchten', 'Schatten'].map((topic) => { const list = shown.filter((f) => topicOf(node.type, f.key) === topic); return list.length > 0 && (
     <Section key={topic} title={topic || def.label}>
       {list.map((f) => (
@@ -96,6 +98,7 @@ function NodeInspector({ node, locked, count }: { node: SceneNode; locked: boole
       <header className="panel-head"><h2>{node.name}</h2><span className="muted">{count > 1 ? `${count} ausgewählt` : def.label}</span></header>
       {locked && <p className="note">Gesperrt. Zum Bearbeiten das Schloss in der Szene-Liste öffnen.</p>}
       {node.type === 'character' && fields}
+      {node.type === 'character' && <LinesPanel node={node} locked={locked} />}
       {node.type === 'blocks' && <BuildPanel node={node} locked={locked} />}
       {node.type === 'character' && <ArmorPanel figure={node} locked={locked} />}
       {figure && (!bone || node.props.part === 'head') && <FacePanel figure={figure} locked={locked} />}
@@ -109,6 +112,7 @@ function NodeInspector({ node, locked, count }: { node: SceneNode; locked: boole
         {def.scalable && vec('scale', 'Größe', 0.01)}
       </Section>}
       {node.type !== 'character' && fields}
+      {node.type !== 'character' && 'lines' in node.props && <LinesPanel node={node} locked={locked} />}
       {node.type === 'blocks' && <Section title="Nebelwände"><FogWalls /></Section>}
       {node.type === 'camera' && <CameraPanel node={node} locked={locked} />}
       {!bone && <ModelPanel node={node} locked={locked} />}

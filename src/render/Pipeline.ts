@@ -1,9 +1,10 @@
 import {
-  AlwaysDepth, Box3, Color, DepthTexture, DirectionalLight, FloatType, HalfFloatType, Matrix3, Matrix4, Mesh, NearestFilter, OrthographicCamera,
-  PerspectiveCamera, PlaneGeometry, PointLight, RedFormat, Scene, type ShaderMaterial, SpotLight, UnsignedByteType, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget,
+  AlwaysDepth, Box3, Color, DataTexture, DepthTexture, DirectionalLight, FloatType, HalfFloatType, Matrix3, Matrix4, Mesh, NearestFilter, OrthographicCamera,
+  PerspectiveCamera, PlaneGeometry, PointLight, RedFormat, RGBAFormat, Scene, type ShaderMaterial, SpotLight, UnsignedByteType, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget,
   Vector4, type Object3D, type Texture, type WebGLRenderer,
 } from 'three';
 import type { Lens } from '../core/camera';
+import type { Lines } from '../core/lines';
 import type { Look } from '../core/look';
 import { backdropUniforms, setBackdrop, type BackdropCamera, type BackdropView } from './backdrop';
 import { MAX_BEAMS } from './atmosphere';
@@ -56,6 +57,25 @@ export function hasHalo(scene: Scene): boolean {
   });
   return found;
 }
+/** Alle Materialien mit eigenen Linien. Gleiche Einstellungen teilen sich eine Nummer, 0 gehört dem Look. */
+function ownLines(scene: Scene) {
+  const styles = new Map<string, number>(), lines: Lines[] = [], users: [LookMaterial, number][] = [], seen = new Map<Lines, number>();
+  scene.traverseVisible((o) => {
+    if (!(o instanceof Mesh) || !o.layers.isEnabled(CONTENT)) return;
+    for (const m of [o.material].flat()) if (m instanceof LookMaterial && m.lines) {
+      let id = seen.get(m.lines);
+      if (!id) {
+        const key = JSON.stringify(Object.entries(m.lines).sort());
+        id = styles.get(key);
+        if (!id) { lines.push(m.lines); styles.set(key, (id = lines.length)); }
+        seen.set(m.lines, id);
+      }
+      users.push([m, id]);
+    }
+  });
+  return { lines, users };
+}
+const STYLE_TEXELS = 5;
 /** Höhe, in der der Lichtschein gerechnet wird. Unabhängig von der Bildgröße, damit er überall gleich weit reicht. */
 export const BLOOM_HEIGHT = 512;
 /** Kontaktschatten reichen höchstens so weit, als Anteil der Bildhöhe. */
@@ -83,6 +103,8 @@ export class Pipeline {
   private lightRays = 0;
   private depth!: WebGLRenderTarget;
   private suns: Sun[] = [];
+  private own: ReturnType<typeof ownLines> = { lines: [], users: [] };
+  private styles = styleTable(1);
   private lamps: (PointLight | SpotLight)[] = [];
   private shafts: Object3D[] = [];
   private view: BackdropCamera = { inverseProjection: new Matrix4(), rotation: new Matrix3(), tan: 1, frameHeight: 1, lensBlur: 0 };
@@ -90,12 +112,11 @@ export class Pipeline {
   private readonly quadScene = new Scene().add(this.quad);
   private readonly quadCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly edges = pass(EDGES, {
-    tColor: null, tInfo: null, tDepth: null, uInvProj: new Matrix4(), uTexel: new Vector2(), uOutline: 0, uOutlineWidth: 1, uSeam: 0,
-    uHighlight: 0, uHighlightWidth: 1, uShadowSaturation: 0, uInk: new Vector4(), uShine: new Vector4(), uInkLight: 1, uShineLight: 1,
+    tColor: null, tInfo: null, tDepth: null, tStyle: null, tStyles: null, uStyled: false, uInvProj: new Matrix4(), uTexel: new Vector2(), uShadowSaturation: 0,
     uWalls: 0, uWallColor: Array.from({ length: MAX_WALLS }, () => new Vector4()), uWallAt: Array.from({ length: MAX_WALLS }, () => new Vector2()), uWallBlocky: false, uWallSky: false,
     uRimCount: 0, uRimDir: rims(() => new Vector3()), uRimColor: rims(() => new Vector3()), uRimWidth: rims(() => 1),
     uProj: new Matrix4(), uToWorld: new Matrix4(), uPixel: new Vector2(), uSeed: 0, uAo: 0, uAoRadius: 1, uAoLimit: 1,
-    uHaze: 0, uHazeHeight: 1, uHazeEmpty: true, uFog: 0, uFogStart: 0, uFogEnd: 1, uFogColor: new Color(), uSubject: new Vector3(), uContourLight: 0, uSunView: new Vector3(), uSunEdges: false, uHazeColor: new Color(),
+    uHaze: 0, uHazeHeight: 1, uHazeEmpty: true, uFog: 0, uFogStart: 0, uFogEnd: 1, uFogColor: new Color(), uSubject: new Vector3(), uSunView: new Vector3(), uHazeColor: new Color(),
     uBeamMatrix: [], uBeamPos: [], uBeamDir: [], uBeamColor: [], uBeamCone: [], tBeam0: null, tBeam1: null, tBeam2: null, tBeam3: null,
   });
   private readonly emptyBeams = pass(EDGES, {});
@@ -129,18 +150,22 @@ export class Pipeline {
   /** Beginnt ein neues Bild. Muss nach jeder Änderung an Szene, Kamera oder Look aufgerufen werden. */
   reset(scene: Scene, width: number, height: number) {
     const halo = hasHalo(scene);
-    if (width !== this.width || height !== this.height || halo !== !!this.halos) this.resize(width, height, halo);
+    this.own = ownLines(scene);
+    const styled = this.own.lines.length > 0;
+    if (width !== this.width || height !== this.height || halo !== !!this.halos || styled !== this.styled) this.resize(width, height, halo, styled);
     this.samples = 0;
     this.bloomCache = this.haloCache = null;
     this.fitSuns(scene);
   }
 
-  private resize(w: number, h: number, halo: boolean) {
+  private get styled() { return this.scenePass?.textures.length === 4; }
+
+  private resize(w: number, h: number, halo: boolean, styled: boolean) {
     this.disposeTargets();
     this.width = w;
     this.height = h;
     const plain = { depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter } as const;
-    this.scenePass = new WebGLRenderTarget(w, h, { ...plain, count: halo ? 3 : 2, type: HalfFloatType, depthBuffer: true, depthTexture: new DepthTexture(w, h, UnsignedIntType) });
+    this.scenePass = new WebGLRenderTarget(w, h, { ...plain, count: styled ? 4 : halo ? 3 : 2, type: HalfFloatType, depthBuffer: true, depthTexture: new DepthTexture(w, h, UnsignedIntType) });
     this.edgePass = new WebGLRenderTarget(w, h, { ...plain, type: HalfFloatType });
     this.sums = [0, 1].map(() => new WebGLRenderTarget(w, h, { ...plain, type: FloatType })) as [WebGLRenderTarget, WebGLRenderTarget];
     this.halos = halo ? [0, 1].map(() => new WebGLRenderTarget(w, h, { ...plain, type: HalfFloatType })) as [WebGLRenderTarget, WebGLRenderTarget] : null;
@@ -246,7 +271,10 @@ export class Pipeline {
     lookUniforms.uFill.value.setFromColor(new Color(look.fillColor)).multiplyScalar(look.fill);
     lookUniforms.uFillHeight.value = look.fillHeight;
     // Etwas weiter als die Linie breit ist, damit an ihrem Rand nichts übrig bleibt.
-    lookUniforms.uHighlightReach.value = Math.max(0.6, (look.highlightWidth * frameHeight) / 1080) + 1;
+    const markReach = (l: Lines) => Math.max(0.6, (l.highlightWidth * frameHeight) / 1080) + 1;
+    lookUniforms.uHighlightReach.value = markReach(look);
+    // Ansicht, Kamerabild und Export teilen sich die Materialien, deshalb vor jedem Teilbild.
+    for (const [m, id] of this.own.users) m.setStyle(id, markReach(this.own.lines[id - 1]));
     lookUniforms.uShafts.value = this.shafts.length;
     this.shafts.forEach((o, n) => {
       const s = o.userData.shaft as ShaftLight;
@@ -273,23 +301,27 @@ export class Pipeline {
     u.tDepth.value = this.scenePass.depthTexture;
     u.uInvProj.value.copy(camera.projectionMatrixInverse);
     u.uTexel.value.set(1 / w, 1 / h);
-    u.uOutline.value = look.outline;
-    u.uSeam.value = look.seam;
     const tint = (to: Vector4, hex: string, amount: number) => { const c = new Color(hex); to.set(c.r, c.g, c.b, amount); };
-    tint(u.uInk.value, look.outlineColor, look.outlineTint);
-    tint(u.uShine.value, look.highlightColor, look.highlightTint);
-    u.uInkLight.value = look.outlineLight;
-    u.uShineLight.value = look.highlightLight;
     const walls = wallsOf(look);
     u.uWalls.value = walls.length;
     u.uWallBlocky.value = look.wallBlocky;
     u.uWallSky.value = look.wallSky;
     walls.forEach((w, n) => { tint(u.uWallColor.value[n], w.color, w.strength); u.uWallAt.value[n].set(w.at, look.wallSoft); });
-    u.uHighlight.value = look.highlight;
     // Genau auf der Grenze zweier Pixel würde die Rundung entscheiden; der kleine Zuschlag vermeidet das.
     const reach = (w: number) => Math.max(0.6, w * scale) + 0.013;
-    u.uOutlineWidth.value = reach(look.outlineWidth);
-    u.uHighlightWidth.value = reach(look.highlightWidth);
+    const styles = [look, ...this.own.lines];
+    if (this.styles.image.height !== styles.length) { this.styles.dispose(); this.styles = styleTable(styles.length); }
+    styles.forEach((l, row) => {
+      const ink = new Color(l.outlineColor), shine = new Color(l.highlightColor);
+      (this.styles.image.data as Float32Array).set([
+        l.outline, reach(l.outlineWidth), l.seam, l.contourLight, l.highlight, reach(l.highlightWidth), l.outlineLight, l.highlightLight, +l.sunEdges, 0, 0, 0,
+        ink.r, ink.g, ink.b, l.outlineTint, shine.r, shine.g, shine.b, l.highlightTint,
+      ], row * STYLE_TEXELS * 4);
+    });
+    this.styles.needsUpdate = true;
+    u.tStyles.value = this.styles;
+    u.uStyled.value = this.styled;
+    u.tStyle.value = this.styled ? this.scenePass.textures[3] : null;
     u.uShadowSaturation.value = look.shadowSaturation;
     const glowing = this.suns.filter((s) => s.light.userData.rim?.edge > 0).slice(0, MAX_RIMS);
     u.uRimCount.value = glowing.length;
@@ -306,9 +338,7 @@ export class Pipeline {
     u.uAo.value = look.ao;
     u.uAoRadius.value = look.aoRadius;
     u.uAoLimit.value = (2 * AO_REACH * frameHeight) / h;
-    u.uContourLight.value = look.contourLight;
     u.uSunView.value.copy(lookUniforms.uSunDir.value).transformDirection(camera.matrixWorldInverse);
-    u.uSunEdges.value = look.sunEdges;
     u.uFog.value = look.fog;
     u.uFogStart.value = look.fogStart;
     u.uFogEnd.value = look.fogEnd;
@@ -511,6 +541,7 @@ export class Pipeline {
   dispose() {
     this.disposeTargets();
     this.readout?.dispose();
+    this.styles.dispose();
     this.bloom.dispose();
     this.haloBlur.dispose();
     this.haloFar.dispose();
@@ -519,4 +550,5 @@ export class Pipeline {
   }
 }
 
+const styleTable = (rows: number) => new DataTexture(new Float32Array(rows * STYLE_TEXELS * 4), STYLE_TEXELS, rows, RGBAFormat, FloatType);
 function rims<T>(make: () => T): T[] { return Array.from({ length: MAX_RIMS }, make); }

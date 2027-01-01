@@ -2,6 +2,7 @@ import { DIRECTIONS } from './bbmodel';
 import { blockDef, cellAt, cellKey, isShape, materialOf, MAX_CELLS, type Cells } from './blocks';
 import { isOrigin } from './packBlocks';
 import { pivotOf } from './character';
+import { splitLeather } from './armor';
 import type { Asset, Doc } from './doc';
 import { WORLD_FIELDS, type World } from './world';
 import { readLook } from './look';
@@ -115,7 +116,7 @@ export function parseProject(text: string): Doc {
       throw new Error('Die Projektdatei enthält einen unbekannten Objekttyp.');
     const type = raw.type as SceneNode['type'];
     const def = NODE_DEFS[type];
-    const props = isObj(raw.props) ? raw.props : {};
+    const props = splitLeather(isObj(raw.props) ? raw.props : {});
     nodes[id] = {
       id, type, parent, children: [],
       name: str(raw.name, def.label),

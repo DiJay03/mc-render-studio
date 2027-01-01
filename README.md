@@ -4,7 +4,7 @@ Lokaler 3D-Editor und Renderer für Minecraft-Szenen. Version 2.0.
 
 ## Windows-Programm
 
-`MC-Render-Studio-Setup-2.4.7.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
+`MC-Render-Studio-Setup-2.5.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
 
 - **„Der Computer wurde durch Windows geschützt“:** Das Programm ist nicht signiert, deshalb kennt Windows es nicht. „Weitere Informationen“ > „Trotzdem ausführen“.
 - **Bisher im Browser gearbeitet?** Projektdateien lassen sich normal öffnen. Eigene Posen, Looks und Kameras im Browser über „Exportieren“ sichern und im Programm importieren.
@@ -114,8 +114,10 @@ Regler: ziehen, mit den Pfeiltasten in kleinen Schritten ändern, Doppelklick st
 - **Eigene Mimik:** Unter „Eigene Mimik“ Farbe wählen und direkt ins Gesicht malen. Der Pinsel ist einen ganzen, halben oder viertel Skin-Pixel groß, die rechte Maustaste radiert. „Mimik speichern“ legt den Ausdruck als Preset ab, auch für andere Figuren und Projekte.
   Die Malfarben sind Vorschläge aus dem Skin. Unter „Farbe“ lässt sich jede andere einstellen, schon Gemaltes behält seine.
   Erkennt das Programm Augen oder Mund falsch, unter „Augen und Mund im Skin“ wählen, was es ist, und die Pixel im Gesicht anklicken.
-- **Rüstung:** Figur auswählen, dann unter „Rüstung“ einen ganzen Satz anziehen oder Helm, Brustpanzer, Hose und Stiefel einzeln wählen: Leder (mit Farbe), Kette, Kupfer, Eisen, Gold, Diamant, Netherit, dazu der Schildkrötenpanzer als Helm. Sie bewegt und biegt sich mit.
+- **Rüstung:** Figur auswählen, dann unter „Rüstung“ einen ganzen Satz anziehen oder Helm, Brustpanzer, Hose und Stiefel einzeln wählen: Leder, Kette, Kupfer, Eisen, Gold, Diamant, Netherit, dazu der Schildkrötenpanzer als Helm. Sie bewegt und biegt sich mit.
   Unter „Texturen“ kommen die Bilder aus einem hochgeladenen Texturepack. Fehlt ein Teil darin, gilt die eingebaute Zeichnung.
+- **Besatz (Armor Trims) und Lederfarbe:** Unter „Besatz und Farbe“ erst „Alle Teile“ oder ein einzelnes Teil wählen, dann eines der 18 Muster und eines der 11 Materialien. Leder lässt sich dort in den 16 Farben des Spiels oder jeder anderen färben, auch jedes Teil anders.
+  Mit Texturepack kommen Muster und Farben aus dem Pack. Ohne Pack gelten eigene, selbst gezeichnete Muster.
 - **Eigene Posen** liegen im Speicher dieses Browsers und gelten für alle Projekte. Zum Sichern „Exportieren“ nutzen.
 
 ## Blockbench-Modelle
@@ -188,6 +190,7 @@ Regler: ziehen, mit den Pfeiltasten in kleinen Schritten ändern, Doppelklick st
 - **Hell zum Licht** (bei „Außenkontur“): Umrisse, die zur Sonne zeigen, werden helle Lichtkanten statt dunkler Striche.
 - **Folgen der Sonne** (Haken bei „Innenkanten“): Die hellen Linien liegen nur noch an Kanten, die zur Sonne zeigen, auch am Umriss. Dreht sich die Sonne, wandern sie mit. Auf der Sonnenseite liegt die Lichtlinie direkt am Rand und ersetzt dort die dunkle Außenkontur, überall sonst bleibt die Kontur.
 - **Linien an Skins:** „Außenkontur (dunkle Linien)“ und „Innenkanten (helle Linien)“ haben Stärke, Dicke, Helligkeit und eine eigene Farbe.
+- **Linien je Objekt:** Die Regler unter „Look“ gelten für alles. Figuren, Items, Modelle, Schematics, Gruppen und andere Objekte haben unter „Objekt“ > „Linien“ die Wahl zwischen „Wie Look“, „Keine“ und „Eigene“. „Eigene“ beginnt mit den aktuellen Werten. Was an dem Objekt hängt, übernimmt seine Linien, bis es selbst welche bekommt: So kann ein Schwert andere Linien haben als die Figur, die es hält.
 - **Nebelwände:** bis zu fünf Stufen hinter der Figur, jede mit Abstand, Stärke und Farbe. Zu finden unter „Look“ und direkt beim ausgewählten Bau. „Drei Stufen“ verblasst zum Himmel, „Dunkle Höhle“ wird nach hinten schwarz. „Eckig nach Blöcken“ lässt die Grenze an Blöcken entlanglaufen, „Weicher Übergang“ macht daraus einen Verlauf.
 - **Licht von unten:** farbiger Schein, der nach oben ausläuft. Er kommt nicht von einer Lampe und wirft keinen Schatten.
 - **Tiefennebel:** färbt alles ein, was weit hinter der Figur steht. Die Entfernung zählt ab der Figur, Zoomen ändert sie also nicht. Der Hintergrund selbst bleibt, wie er ist.

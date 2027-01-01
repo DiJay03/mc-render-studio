@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { Edges } from '@react-three/drei';
 import type { BufferGeometry } from 'three';
 import { spriteRaycast, spriteTexture, type Dot } from '../core/billboards';
+import { lineOwner, linesOf } from '../core/lines';
 import type { PixelImage } from '../core/pixels';
 import type { SceneNode, Vec3 } from '../core/nodes';
 import { useStore } from '../core/store';
@@ -16,13 +17,14 @@ export const num = (n: SceneNode, key: string) => n.props[key] as number;
 export const col = (n: SceneNode, key = 'color') => n.props[key] as string;
 export const flag = (n: SceneNode, key: string) => n.props[key] as boolean;
 
-/** Leuchtrand eines Objekts, sonst der des nächsten Objekts darüber: So umgibt er eine Figur samt allem, was sie trägt. */
-export function useHalo(id: string) {
+/** Leuchtrand und eigene Linien eines Objekts, sonst die des nächsten Objekts darüber: So gelten sie für eine Figur samt allem, was sie trägt. */
+export function useEdging(id: string) {
   const from = useStore((s) => {
     for (let n: SceneNode | undefined = s.doc.nodes[id]; n; n = n.parent ? s.doc.nodes[n.parent] : undefined) if ((n.props.halo as number) > 0) return n;
     return null;
   });
-  return { halo: from ? num(from, 'halo') : 0, haloColor: from ? col(from, 'haloColor') : '#ffffff' };
+  const lines = linesOf(useStore((s) => lineOwner(s.doc.nodes, id)));
+  return { lines, halo: from ? num(from, 'halo') : 0, haloColor: from ? col(from, 'haloColor') : '#ffffff' };
 }
 /** Material ohne Licht, Verlauf und Linien. */
 export const UNLIT = { LOOK_PLAIN: '', LOOK_UNLIT: '' };
@@ -39,10 +41,10 @@ export const Outline = ({ min, max, width = 1.5 }: { min: Vec3; max: Vec3; width
 export function Pixels({ node, selected, geometry, defines, frame = true, shell = false, bright = false }: { node: SceneNode; selected: boolean; geometry: BufferGeometry | null; defines?: Record<string, string>; frame?: boolean; shell?: boolean; bright?: boolean }) {
   useEffect(() => () => geometry?.dispose(), [geometry]);
   const box = useMemo(() => { geometry?.computeBoundingBox(); return geometry?.boundingBox; }, [geometry]);
-  const halo = useHalo(node.id);
+  const edging = useEdging(node.id);
   if (!geometry || !box) return null;
   if (node.props.flat) { bright = true; defines = UNLIT; }
-  const glow = { glow: num(node, 'glow') + (bright ? 1 : 0), glowRange: ((node.props.glowRange as number | undefined) ?? 100) / 100, glowColor: (node.props.glowColor as string | undefined) ?? '#ffffff', defines, ...halo };
+  const glow = { glow: num(node, 'glow') + (bright ? 1 : 0), glowRange: ((node.props.glowRange as number | undefined) ?? 100) / 100, glowColor: (node.props.glowColor as string | undefined) ?? '#ffffff', defines, ...edging };
   // Ein anderer Shader braucht ein neues Material.
   const key = Object.keys(defines ?? {}).join();
   return (
@@ -68,11 +70,11 @@ export function Sprites({ node, selected, geometry, frames, dots, bright, frame 
   const { texture, translucent } = useMemo(() => spriteTexture(frames), [frames]);
   useEffect(() => () => texture.dispose(), [texture]);
   const raycast = useMemo(() => spriteRaycast(dots), [dots]);
-  const halo = useHalo(node.id), sheer = translucent || ((node.props.opacity as number | undefined) ?? 100) < 100, box = geometry.boundingBox!;
+  const edging = useEdging(node.id), sheer = translucent || ((node.props.opacity as number | undefined) ?? 100) < 100, box = geometry.boundingBox!;
   return (
     <>
       <mesh key={`${bright}${sheer}`} geometry={geometry} raycast={raycast} layers={CONTENT} renderOrder={sheer ? 2 : 0} onBeforeRender={passShape} receiveShadow={!bright && !!node.props.receiveShadow}>
-        <lookMaterial vertexColors map={texture} transparent={sheer} depthWrite={!sheer} alphaTest={sheer ? 0.02 : 0.5} glow={num(node, 'glow') + (bright ? 1 : 0)} defines={bright ? BRIGHT_SPRITE : SPRITE} {...halo} />
+        <lookMaterial vertexColors map={texture} transparent={sheer} depthWrite={!sheer} alphaTest={sheer ? 0.02 : 0.5} glow={num(node, 'glow') + (bright ? 1 : 0)} defines={bright ? BRIGHT_SPRITE : SPRITE} {...edging} />
       </mesh>
       {selected && frame && <Outline min={box.min.toArray()} max={box.max.toArray()} />}
     </>

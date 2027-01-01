@@ -273,3 +273,9 @@ input[type="range"]:hover:not(:disabled)::-webkit-slider-thumb { background: #ff
 .face-map [data-kind] { box-shadow: inset 0 0 0 3px var(--kind); }
 [data-kind="w"] { --kind: #4aa3ff; } [data-kind="p"] { --kind: #ffd23f; } [data-kind="m"] { --kind: #ff5c8a; }
 .chips button[data-kind]:not([data-kind="."]) { border-left: 4px solid var(--kind); }
+/* Überschrift innerhalb eines Bereichs */
+.sub { margin: 8px 10px 2px; font-size: inherit; font-weight: 600; color: var(--bright); }
+.trims { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; padding: 4px 10px; }
+.trims button { height: 44px; padding: 3px; min-width: 0; justify-content: center; }
+.trims canvas { width: 36px; height: 36px; image-rendering: pixelated; }
+.mode { padding: 4px 10px; }
