@@ -4,7 +4,7 @@ Lokaler 3D-Editor und Renderer für Minecraft-Szenen. Version 2.0.
 
 ## Windows-Programm
 
-`MC-Render-Studio-Setup-2.4.3.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
+`MC-Render-Studio-Setup-2.4.4.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
 
 - **„Der Computer wurde durch Windows geschützt“:** Das Programm ist nicht signiert, deshalb kennt Windows es nicht. „Weitere Informationen“ > „Trotzdem ausführen“.
 - **Bisher im Browser gearbeitet?** Projektdateien lassen sich normal öffnen. Eigene Posen, Looks und Kameras im Browser über „Exportieren“ sichern und im Programm importieren.
@@ -186,7 +186,7 @@ Regler: ziehen, mit den Pfeiltasten in kleinen Schritten ändern, Doppelklick st
 - **Fertige Looks:** „Vektor“ (kräftige Verläufe, helle Lichtkanten), „Wüste“, „Verlies“ und „Unterwasser“. Für die letzten drei steht unter „Umgebung“ > „Verlauf“ ein Hintergrund mit demselben Namen, zu „Vektor“ passt „Wiese“.
 - **Verlauf je Fläche:** Jede Fläche wird auf der Lichtseite zur Sonne hin heller, auf der Schattenseite zum Boden hin.
 - **Hell zum Licht** (bei „Außenkontur“): Umrisse, die zur Sonne zeigen, werden helle Lichtkanten statt dunkler Striche.
-- **Folgen der Sonne** (Haken bei „Innenkanten“): Die hellen Linien liegen nur noch an Kanten, die zur Sonne zeigen, auch am Umriss. Dreht sich die Sonne, wandern sie mit.
+- **Folgen der Sonne** (Haken bei „Innenkanten“): Die hellen Linien liegen nur noch an Kanten, die zur Sonne zeigen, auch am Umriss. Dreht sich die Sonne, wandern sie mit. Die dunkle Außenkontur bleibt dabei rundherum erhalten, die Lichtlinie liegt schmal innen daneben.
 - **Linien an Skins:** „Außenkontur (dunkle Linien)“ und „Innenkanten (helle Linien)“ haben Stärke, Dicke, Helligkeit und eine eigene Farbe.
 - **Nebelwände:** bis zu fünf Stufen hinter der Figur, jede mit Abstand, Stärke und Farbe. Zu finden unter „Look“ und direkt beim ausgewählten Bau. „Drei Stufen“ verblasst zum Himmel, „Dunkle Höhle“ wird nach hinten schwarz. „Eckig nach Blöcken“ lässt die Grenze an Blöcken entlanglaufen, „Weicher Übergang“ macht daraus einen Verlauf.
 - **Licht von unten:** farbiger Schein, der nach oben ausläuft. Er kommt nicht von einer Lampe und wirft keinen Schatten.

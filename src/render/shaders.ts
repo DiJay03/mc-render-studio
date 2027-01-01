@@ -120,11 +120,49 @@ export const EDGES = /* glsl */ `
     vec4 clip = uProj * vec4(P + H * 0.01, 1.0);
     return dot((clip.xy / clip.w * 0.5 + 0.5 - vUv) / uTexel, away) < 0.0 ? -H : H;
   }
-  /** Linien, wenn sie der Sonne folgen. Sucht die ganze Linienbreite ab statt nur ihren Rand, und dreht die Suche von Teilbild zu Teilbild.
+  vec2 onScreen(vec3 A) { vec4 clip = uProj * vec4(A, 1.0); return clip.xy / clip.w * 0.5 + 0.5; }
+  /** Ist bei A noch die Fläche durch Q mit der Normalen M zu sehen? Im Zweifel ja: am Bildrand, und wenn etwas weiter vorn als front davor steht. */
+  bool onFace(vec3 A, vec3 Q, vec3 M, float front) {
+    vec2 q = onScreen(A);
+    if (q != clamp(q, 0.0, 1.0)) return true;
+    float d = texture2D(tDepth, q).r;
+    if (d >= 1.0) return false;
+    vec3 S = viewPos(q, d);
+    return S.z > A.z + front || (abs(dot(M, S - Q)) < 0.006 && dot(M, octDecode(texture2D(tInfo, q).xy)) > 0.95);
+  }
+  /** Ist die Fläche M an der Kante zu N nur ein schmaler Rand, etwa die Dicke der zweiten Skin-Schicht? Gilt auch für Modelle aus Blockbench. */
+  bool slimFace(vec3 Q, vec3 M, vec3 N) {
+    if (0.04 * perBlock(Q) < 2.0) return false; // zu weit weg, um es zu sehen
+    vec3 dir = normalize(M * dot(N, M) - N) * 0.04, to = Q + dir;
+    // Von der Seite gesehen ist die Fläche nur wenige Pixel hoch, dann zählt ein Punkt weiter hinten.
+    float px = length((onScreen(to) - onScreen(Q)) / uTexel);
+    to = Q + dir * clamp(2.5 / max(px, 0.01), 1.0, 4.0);
+    // An einer Ecke reicht so ein Rand zwar nach hinten, ist dafür aber quer zu schmal.
+    vec3 T = normalize(cross(N, M)) * 0.045;
+    float front = length(to - Q) + 0.02;
+    return !onFace(to, Q, M, front) || !(onFace(to + T, Q, M, front) || onFace(to - T, Q, M, front));
+  }
+  /** Läuft der Umriss wenigstens in eine Richtung weiter? Kurze Stummel an Ärmelecken leuchten sonst als Punkt. */
+  bool carriesOn(vec3 P, vec3 N, vec3 H, vec2 away, float px, float eps) {
+    vec3 T = normalize(cross(N, H)) * 0.045;
+    if (0.045 * perBlock(P) < 2.0) return true;
+    // Die Richtung des Umrisses ist nur ungefähr bekannt, deshalb mit etwas Abstand nach innen und außen.
+    vec2 pad = away * uTexel * 0.018 * perBlock(P);
+    for (int i = 0; i < 2; i++) {
+      vec3 A = i == 0 ? P + T : P - T;
+      vec2 q = onScreen(A) - pad;
+      if (q != clamp(q, 0.0, 1.0)) return true;
+      float d = texture2D(tDepth, q).r, above;
+      if (d >= 1.0 || abs(dot(N, viewPos(q, d) - P)) > 0.012) continue;
+      if (dropAt(q + 2.0 * pad + away * uTexel * (px + 1.5), A, N, eps, above) > 0.0 && above > 0.04) return true;
+    }
+    return false;
+  }
+  /** Linien, wenn sie der Sonne folgen. Die dunkle Kontur bleibt rundherum, die Lichtlinie liegt schmal innen daneben. Sucht die ganze Linienbreite ab statt nur ihren Rand, und dreht die Suche von Teilbild zu Teilbild.
    *  So bleiben Linien auch an schmalen Stellen geschlossen und werden glatt. */
   void sunLines(vec4 info, vec3 P, vec3 N, float eps, inout float line, inout float glow, inout vec3 bright, inout vec2 outward) {
-    float turn = fract(float(uSeed) * 0.6180339887) * 0.7853981634, wide = uHighlightWidth, best = 0.0, drop = 0.0;
-    int rings = int(clamp(ceil(max(uOutlineWidth, wide) / 1.5), 1.0, 4.0)), nearest = 99;
+    float turn = fract(float(uSeed) * 0.6180339887) * 0.7853981634, wide = uHighlightWidth, inside = uOutlineWidth + max(0.8 * wide, 1.0), best = 0.0, drop = 0.0;
+    int rings = int(clamp(ceil(inside / 1.5), 1.0, 4.0)), nearest = 99;
     vec2 away = vec2(0.0), beside = vec2(0.0), across = vec2(0.0), at = vUv;
     vec3 Qb = P, Mb = N;
     bool thin = thinRim(info.a);
@@ -141,7 +179,7 @@ export const EDGES = /* glsl */ `
         vec2 q = vUv + dir * uTexel * wide * part;
         if (!blocked && thinRim(texture2D(tInfo, q).a)) { blocked = true; beside += dir; }
         if (blocked) continue;
-        far = dropAt(q, P, N, eps, above);
+        far = dropAt(vUv + dir * uTexel * inside * part, P, N, eps, above);
         if (far > 0.0) {
           // An Ecken gehört jeder Punkt zur nächsten Kante.
           if (k < nearest) { nearest = k; away = vec2(0.0); drop = 0.0; }
@@ -159,9 +197,8 @@ export const EDGES = /* glsl */ `
         if (hit > 0.0) bright = max(bright, texture2D(tColor, q).rgb);
       }
     }
-    // Auf der Sonnenseite bekommen dünne Ränder auch keine dunkle Kontur, sonst säße sie neben der hellen Linie.
-    if (thin) { if (dot(N, uSunView) > 0.1) line = 0.0; return; }
-    if (best > 0.01 && dot(across, across) > 1e-4) glow = max(glow, best * openFace(at, Qb, Mb, normalize(across)));
+    if (thin) return;
+    if (best > 0.01 && dot(across, across) > 1e-4 && !slimFace(Qb, Mb, N) && !slimFace(P, N, Mb)) glow = max(glow, best * openFace(at, Qb, Mb, normalize(across)));
     // Umriss. Böden bleiben außen vor, sonst leuchtet der Horizont.
     if (info.a < 0.75 || dot(away, away) < 0.05) return;
     if (dot(normalize(away), wall) > 0.6) return;
@@ -173,7 +210,7 @@ export const EDGES = /* glsl */ `
     float rim = max(facesSun(N, H), smoothstep(0.3, 0.55, dot(H, uSunView))) * (dot(N, uSunView) > 0.02 ? smoothstep(0.015, 0.03, drop) : smoothstep(0.04, 0.08, drop));
     // Im Schatten leuchtet nichts. Zeigt die Fläche selbst von der Sonne weg, zählt nur die dahinter.
     if (dot(N, uSunView) > 0.02) rim *= smoothstep(0.0, 0.3, lit(info.z));
-    glow = max(glow, rim);
+    if (rim > 0.01 && carriesOn(P, N, H, normalize(away), inside, eps)) glow = max(glow, rim);
   }
 
   vec3 lines(vec4 color, float depth) {
@@ -195,8 +232,6 @@ export const EDGES = /* glsl */ `
       if (leak > 0.0) color.rgb = shadeBeside(P, N, color.rgb);
       bright = color.rgb;
       sunLines(info, P, N, eps, line, glow, bright, outward);
-      // Sonst bricht die dunkle Kontur die helle Linie an schmalen Stellen auf.
-      line *= 1.0 - glow * uHighlight;
     }
     else for (int i = 0; i < 8; i++) {
       float a = float(i) * 0.7853981634;
@@ -231,7 +266,10 @@ export const EDGES = /* glsl */ `
       }
     }
     vec3 c = color.rgb;
-    vec3 shine = pow(max(bright, 0.0), vec3(0.6)) * 1.2 * uShineLight;
+    // Mit der Sonne ist die Linie farbiger und näher an der Fläche, sonst wirkt sie wie ein weißer Aufkleberrand.
+    vec3 shine = pow(max(bright, 0.0), vec3(0.6)) * 1.2;
+    if (uSunEdges) shine = mix(bright * 1.5, shine, 0.6);
+    shine *= uShineLight;
     c = mix(c, uShineLight < 1.0 || uShine.a > 0.0 ? mix(shine, uShine.rgb * uShineLight, uShine.a) : max(c, shine), glow * uHighlight);
     vec3 ink = mix(pow(max(c, 0.0), vec3(1.0 + uShadowSaturation)) * 0.22, uInk.rgb, uInk.a) * uInkLight;
     if (uContourLight > 0.0 && dot(outward, outward) > 0.25) {
