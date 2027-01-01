@@ -245,6 +245,8 @@ export class Pipeline {
     lookUniforms.uFaceGradient.value = look.faceGradient;
     lookUniforms.uFill.value.setFromColor(new Color(look.fillColor)).multiplyScalar(look.fill);
     lookUniforms.uFillHeight.value = look.fillHeight;
+    // Etwas weiter als die Linie breit ist, damit an ihrem Rand nichts übrig bleibt.
+    lookUniforms.uHighlightReach.value = Math.max(0.6, (look.highlightWidth * frameHeight) / 1080) + 1;
     lookUniforms.uShafts.value = this.shafts.length;
     this.shafts.forEach((o, n) => {
       const s = o.userData.shaft as ShaftLight;

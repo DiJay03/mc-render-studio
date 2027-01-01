@@ -16,9 +16,9 @@ export function buildPart(part: Part, slim: boolean, overlay: OverlayMode, skin:
   const box = partBox(part, slim);
   const max = box.min.map((m, i) => m + box.size[i]) as Vec3;
   const cells = box.size.map((s) => s * k) as Vec3;
-  const layers = [0, 1].map(() => ({ pos: [] as number[], nor: [] as number[], col: [] as number[], glow: [] as number[] }));
+  const layers = [0, 1].map(() => ({ pos: [] as number[], nor: [] as number[], col: [] as number[], glow: [] as number[], rim: [] as number[] }));
 
-  const quad = (corners: Vec3[], axis: number, dir: number, rgba: number[], layer: number, shine: number[]) => {
+  const quad = (corners: Vec3[], axis: number, dir: number, rgba: number[], layer: number, shine: number[], rim = 0, walls: readonly [number, number] = [0, 0]) => {
     const [a, b, , d] = corners;
     const [i, j] = [(axis + 1) % 3, (axis + 2) % 3];
     const cross = (b[i] - a[i]) * (d[j] - a[j]) - (b[j] - a[j]) * (d[i] - a[i]);
@@ -29,6 +29,8 @@ export function buildPart(part: Part, slim: boolean, overlay: OverlayMode, skin:
       layers[layer].pos.push(...corners[n].map((p) => p / 16));
       layers[layer].nor.push(...normal);
       layers[layer].col.push(...rgba);
+      // Je Richtung: 4 × Maske der Wände (1 = Anfang, 2 = Ende) plus Lage im Rechteck von 0 bis 1.
+      layers[layer].rim.push(rim, walls[0] && walls[0] * 4 + (n === 1 || n === 2 ? 1 : 0), walls[1] && walls[1] * 4 + (n > 1 ? 1 : 0));
       if (glow) layers[layer].glow.push(...shine);
     }
   };
@@ -65,7 +67,7 @@ export function buildPart(part: Part, slim: boolean, overlay: OverlayMode, skin:
       const outer = f.dir > 0 ? max[f.axis] + grow : box.min[f.axis] - grow;
       const inner = f.dir > 0 ? max[f.axis] : box.min[f.axis];
       const top = rect(f.axis, outer, t, line(t, c[t]), line(t, c[t] + 1), u, line(u, c[u]), line(u, c[u] + 1));
-      quad(top, f.axis, f.dir, rgba, layer, shine);
+      if (mode !== '3d') quad(top, f.axis, f.dir, rgba, layer, shine);
       if (mode === 'flat') quad(top, f.axis, -f.dir, rgba, layer, shine);
       if (mode !== '3d') continue;
 
@@ -75,9 +77,11 @@ export function buildPart(part: Part, slim: boolean, overlay: OverlayMode, skin:
         n[axis] += dir;
         return n[axis] >= 0 && n[axis] < cells[axis] ? solidity(f, n) : solidity({ axis, dir } as Face, c);
       };
+      const wall = (axis: number, dir: number) => { const other = neighbour(axis, dir); return !(other === 2 || (other === 1 && own === 1)); };
+      const walls = [t, u].map((axis) => +wall(axis, -1) + 2 * +wall(axis, 1)) as [number, number];
+      quad(top, f.axis, f.dir, rgba, layer, shine, 0, walls);
       for (const [along, across] of [[t, u], [u, t]]) for (const dir of [-1, 1]) {
-        const other = neighbour(along, dir);
-        if (other === 2 || (other === 1 && own === 1)) continue;
+        if (!wall(along, dir)) continue;
         const edge = line(along, c[along] + (dir > 0 ? 1 : 0));
         let from = line(across, c[across]), to = line(across, c[across] + 1);
         // An Ecken würden zwei Wände dieselbe Fläche belegen und flimmern: Nur eine Seite füllt die Ecke.
@@ -85,10 +89,10 @@ export function buildPart(part: Part, slim: boolean, overlay: OverlayMode, skin:
           if (c[across] === 0 && neighbour(across, -1)) from = box.min[across];
           if (c[across] === cells[across] - 1 && neighbour(across, 1)) to = max[across];
         }
-        quad(rect(along, edge, f.axis, inner, outer, across, from, to), along, dir, rgba, layer, shine);
+        quad(rect(along, edge, f.axis, inner, outer, across, from, to), along, dir, rgba, layer, shine, 1);
         if (dir > 0 ? c[along] === cells[along] - 1 : c[along] === 0) {
           const base = dir > 0 ? max[along] : box.min[along];
-          quad(rect(f.axis, inner, along, base, edge, across, from, to), f.axis, -f.dir, rgba, layer, shine);
+          quad(rect(f.axis, inner, along, base, edge, across, from, to), f.axis, -f.dir, rgba, layer, shine, 1);
         }
       }
     }
@@ -109,15 +113,15 @@ export function buildPart(part: Part, slim: boolean, overlay: OverlayMode, skin:
     }
     for (const r of overlay === 'off' ? [] : face.raised) {
       const front = z + def.inflate + 0.05, rgba = [...r.color.map((v) => LINEAR[Math.round(v)]), 1], [a, b, lo, hi] = [X(r.x0), X(r.x1), Y(r.y1), Y(r.y0)];
-      quad(rect(2, front, 0, a, b, 1, lo, hi), 2, 1, rgba, 0, [0, 0, 0]);
-      for (const [at, dir] of [[a, -1], [b, 1]]) quad(rect(0, at, 1, lo, hi, 2, z, front), 0, dir, rgba, 0, [0, 0, 0]);
-      for (const [at, dir] of [[lo, -1], [hi, 1]]) quad(rect(1, at, 0, a, b, 2, z, front), 1, dir, rgba, 0, [0, 0, 0]);
+      quad(rect(2, front, 0, a, b, 1, lo, hi), 2, 1, rgba, 0, [0, 0, 0], 0, [3, 3]);
+      for (const [at, dir] of [[a, -1], [b, 1]]) quad(rect(0, at, 1, lo, hi, 2, z, front), 0, dir, rgba, 0, [0, 0, 0], 1);
+      for (const [at, dir] of [[lo, -1], [hi, 1]]) quad(rect(1, at, 0, a, b, 2, z, front), 1, dir, rgba, 0, [0, 0, 0], 1);
     }
   }
   if (overlay !== 'off' && shell === null) addLayer(def.overlayUv, def.inflate, overlay);
 
   const geometry = new BufferGeometry();
-  const join = (key: 'pos' | 'nor' | 'col' | 'glow') => {
+  const join = (key: 'pos' | 'nor' | 'col' | 'glow' | 'rim') => {
     const out = new Float32Array(layers[0][key].length + layers[1][key].length);
     out.set(layers[0][key]);
     out.set(layers[1][key], layers[0][key].length);
@@ -126,6 +130,8 @@ export function buildPart(part: Part, slim: boolean, overlay: OverlayMode, skin:
   geometry.setAttribute('position', new BufferAttribute(join('pos'), 3));
   geometry.setAttribute('normal', new BufferAttribute(join('nor'), 3));
   geometry.setAttribute('color', new BufferAttribute(join('col'), 4));
+  // Dünne Ränder der zweiten Schicht: An ihnen gibt es keine Lichtkanten, y und z sagen den Flächen daneben, wo sie liegen.
+  geometry.setAttribute('rim', new BufferAttribute(join('rim'), 3));
   if (glow) geometry.setAttribute('glow', new BufferAttribute(join('glow'), 3));
   const solid = layers[0].pos.length / 3, glass = layers[1].pos.length / 3;
   geometry.addGroup(0, solid, 0);

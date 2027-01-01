@@ -10,7 +10,7 @@ export const lookUniforms = {
   uFaceGradient: { value: 0 },
   /** Farbe mal Stärke */
   uFill: { value: new Vector3() },
-  uFillHeight: { value: 1 },
+  uFillHeight: { value: 1 }, uHighlightReach: { value: 1 },
   /** Lichtsäulen: Welt → Säule, Farbe mal Stärke, (Weitung, Reichweite nach oben, zur Seite, –), Größe in Blöcken */
   uShafts: { value: 0 },
   uShaftInverse: { value: Array.from({ length: MAX_SHAFTS }, () => new Matrix4()) },
@@ -48,6 +48,7 @@ export class LookMaterial extends MeshLambertMaterial {
       Object.assign(shader.uniforms, lookUniforms, this.own);
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
+          attribute vec3 rim; varying vec3 vRim;
           uniform vec3 uCenter; uniform float uRadius; uniform vec3 uSunDir, uHalf; varying float vToSun, vFace, vHeight; varying vec3 vLookWorld;
           #ifdef LOOK_SPRITE
             attribute vec2 corner;
@@ -73,6 +74,7 @@ export class LookMaterial extends MeshLambertMaterial {
             vFleck = transformed.xy * vec2(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz));
             vFleckEdge = transformed.xy * 2.0;
           #endif
+          vRim = rim; // fehlt bei den meisten Formen und ist dann 0
           vec3 lookOffset = mat3(modelMatrix) * (transformed - uCenter);
           vToSun = dot(lookOffset, uSunDir) / max(uRadius * length(modelMatrix[1].xyz), 0.25);
           vLookWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
@@ -95,6 +97,17 @@ export class LookMaterial extends MeshLambertMaterial {
         .replace('#include <common>', `#include <common>
           layout(location = 1) out highp vec4 gInfo;
           layout(location = 2) out highp vec4 gHalo;
+          varying vec3 vRim;
+          uniform float uHighlightReach;
+          /** Liegt in dieser Richtung ein dünner Rand näher als best Bildpunkte? Merkt sich dann die Richtung dorthin. */
+          void wallNear(float v, inout float best, inout vec2 to) {
+            if (v < 3.5) return;
+            float mask = clamp(floor(v / 4.0 + 0.001), 1.0, 3.0), at = clamp(v - mask * 4.0, 0.0, 1.0);
+            vec2 grow = vec2(dFdx(v), dFdy(v));
+            float steep = max(length(grow), 1e-6);
+            if (mask != 2.0 && at / steep < best) { best = at / steep; to = -grow / steep; }
+            if (mask != 1.0 && (1.0 - at) / steep < best) { best = (1.0 - at) / steep; to = grow / steep; }
+          }
           uniform float uHalo; uniform vec3 uHaloColor;
           uniform float uShadowSaturation; uniform float uGradient, uFaceGradient, uFillHeight; uniform vec3 uFill; varying float vToSun, vFace, vHeight; varying vec3 vLookWorld;
           uniform int uShafts; uniform mat4 uShaftInverse[${MAX_SHAFTS}]; uniform vec3 uShaftColor[${MAX_SHAFTS}], uShaftSize[${MAX_SHAFTS}]; uniform vec4 uShaftShape[${MAX_SHAFTS}];
@@ -168,6 +181,16 @@ export class LookMaterial extends MeshLambertMaterial {
           float lookLit = luminance(reflectedLight.directDiffuse) / max(luminance(diffuseColor.rgb), 0.01);
           gHalo = vec4(uHaloColor * uHalo, uHalo > 0.0 ? 1.0 : 0.0);
           gInfo = vec4(octEncode(normalize(normal)), clamp(lookLit, 0.0, 1.0), 1.0);
+          // Kennzeichen: 0.9 = dünner Rand der zweiten Schicht, 2 bis 3 = Fläche neben so einem Rand, mit der Richtung dorthin
+          // Nur bei Deckendem, sonst würde das Kennzeichen als Deckkraft gelten.
+          #ifdef OPAQUE
+          if (vRim.x > 0.5) gInfo.a = 0.9;
+          else {
+            float wallDist = uHighlightReach; vec2 wallTo = vec2(0.0);
+            wallNear(vRim.y, wallDist, wallTo); wallNear(vRim.z, wallDist, wallTo);
+            if (dot(wallTo, wallTo) > 0.5) gInfo.a = 2.0 + fract(atan(wallTo.y, wallTo.x) / 6.2831853 + 1.0);
+          }
+          #endif
           #ifdef LOOK_GROUND
             gInfo.a = 0.5; // Kennzeichen: kein Randlicht
           #endif

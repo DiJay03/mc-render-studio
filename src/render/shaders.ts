@@ -66,66 +66,36 @@ export const EDGES = /* glsl */ `
     }
     return open;
   }
-  /** Liegt der Punkt A, um E verschoben, noch sichtbar auf derselben Fläche? */
-  bool stillOn(vec3 A, vec3 n, vec3 E, out vec2 q) {
-    vec4 clip = uProj * vec4(A + E, 1.0);
-    q = clip.xy / clip.w * 0.5 + 0.5;
-    if (q != clamp(q, 0.0, 1.0)) return true;
-    float d = texture2D(tDepth, q).r;
-    return d < 1.0 && dot(octDecode(texture2D(tInfo, q).xy), n) > 0.95 && abs(dot(n, viewPos(q, d) - A)) < 0.006;
-  }
-  /** Ist die Kante zwischen P und Q ein Stück weiter immer noch da und frei? Sonst bliebe von verdeckten Kanten wie am Ärmelrand nur die Ecke als heller Fleck. */
-  float goesOn(vec3 P, vec3 N, vec3 Q, vec3 M, vec2 across) {
-    vec3 E = normalize(cross(N, M)) * within(P, 0.05);
-    float most = 0.0;
-    for (int i = 0; i < 2; i++) {
-      vec2 p, q;
-      if (stillOn(P, N, E, p) && stillOn(Q, M, E, q)) most = max(most, openFace(q, Q + E, M, across));
-      E = -E;
-    }
-    return most;
-  }
   /** Berühren sich zwei Teile, ist der Schatten dazwischen lückenhaft, und ein schmaler Streifen bliebe hell. */
   float touching(vec3 P, vec3 N) {
     float start = noise3(37).x;
     for (int i = 0; i < 4; i++) {
-      vec3 at = P + N * 0.004 + uSunView * 0.035 * (float(i) + start) / 4.0;
+      vec3 at = P + N * 0.004 + uSunView * 0.014 * (float(i) + start) / 4.0;
       vec4 clip = uProj * vec4(at, 1.0);
       vec2 q = clip.xy / clip.w * 0.5 + 0.5;
       if (q != clamp(q, 0.0, 1.0)) break;
       float d = texture2D(tDepth, q).r, gap = d < 1.0 ? viewPos(q, d).z - at.z : 0.0;
-      if (gap > 0.004 && gap < 0.16) return 1.0;
+      if (gap > 0.003 && gap < 0.16) return 1.0;
     }
     return 0.0;
   }
   /** Farbe des Schattens gleich neben einem solchen Streifen. */
   vec3 shadeBeside(vec3 P, vec3 N, vec3 lost) {
-    vec3 down = -normalize(uSunView - N * dot(N, uSunView) + 1e-5);
-    for (int i = 1; i <= 4; i++) {
-      vec4 clip = uProj * vec4(P + down * 0.008 * float(i), 1.0);
+    vec3 down = -normalize(uSunView - N * dot(N, uSunView) + 1e-5), side = cross(N, down);
+    // Erst von der Sonne weg, dann zu beiden Seiten. Dort muss links und rechts Schatten liegen, sonst franst er aus.
+    bool left = false;
+    for (int i = 0; i < 12; i++) {
+      if (i == 8 && !left) break;
+      vec3 to = i < 4 ? down : side * (i < 8 ? 1.0 : -1.0);
+      vec4 clip = uProj * vec4(P + to * 0.008 * float(i % 4 + 1), 1.0);
       vec2 q = clip.xy / clip.w * 0.5 + 0.5;
-      if (q != clamp(q, 0.0, 1.0)) break;
+      if (q != clamp(q, 0.0, 1.0)) continue;
       float d = texture2D(tDepth, q).r;
-      if (d < 1.0 && abs(dot(N, viewPos(q, d) - P)) < 0.004 && lit(texture2D(tInfo, q).z) < 0.02) return texture2D(tColor, q).rgb;
+      if (d >= 1.0 || abs(dot(N, viewPos(q, d) - P)) >= 0.004 || lit(texture2D(tInfo, q).z) >= 0.02) continue;
+      if (i < 4 || i > 7) return texture2D(tColor, q).rgb;
+      left = true;
     }
     return lost;
-  }
-  /** 0, wenn zwischen diesem Punkt und der Sonne gleich etwas im Weg ist. Der zufällige Start macht den Übergang über viele Teilbilder weich. */
-  float sunReaches(vec3 from) {
-    float start = noise3(31).x, reach = within(from, 0.8);
-    for (int i = 0; i < 10; i++) {
-      float t = (float(i) + start) / 10.0;
-      t *= t * reach;
-      vec3 at = from + uSunView * t;
-      vec4 clip = uProj * vec4(at, 1.0);
-      vec2 q = clip.xy / clip.w * 0.5 + 0.5;
-      if (q != clamp(q, 0.0, 1.0)) break;
-      float d = texture2D(tDepth, q).r;
-      if (d >= 1.0) continue;
-      float gap = viewPos(q, d).z - at.z;
-      if (gap > 0.02 + t * 0.05 && gap < 0.9) return 0.0;
-    }
-    return 1.0;
   }
   /** Fällt die Fläche hinter diesem Punkt ab? Ergibt den Abstand nach hinten, 0 = nein. */
   float dropAt(vec2 q, vec3 P, vec3 N, float eps, out float above) {
@@ -137,73 +107,72 @@ export const EDGES = /* glsl */ `
     above = dot(octDecode(texture2D(tInfo, q).xy), P - Q);
     return dot(N, Q - P) < -eps && above > eps ? max(P.z - Q.z, 1e-4) : 0.0;
   }
+  bool thinRim(float mark) { return mark > 0.8 && mark < 0.95; }
+  /** Wie sehr eine Kante zwischen zwei Flächen zur Sonne zeigt. Hängt nur von den Flächen ab, deshalb ist eine Linie von Ecke zu Ecke gleich hell. */
+  float facesSun(vec3 N, vec3 M) { return smoothstep(0.3, 0.55, dot(normalize(N + M), uSunView)); }
+  /** Die Fläche hinter einem Umriss, von hier aus nicht zu sehen: Sie steht senkrecht auf dieser und zeigt nach außen. */
+  vec3 behindEdge(vec3 P, vec3 N, vec2 away) {
+    vec3 ray = viewPos(vUv + vec2(-away.y, away.x) * uTexel * 4.0, 0.5);
+    float along = dot(N, ray);
+    vec3 E = ray * (dot(N, P) / (abs(along) < 1e-5 ? 1e-5 : along)) - P, H = cross(E, N);
+    if (dot(H, H) < 1e-12) return vec3(away, 0.0);
+    H = normalize(H);
+    vec4 clip = uProj * vec4(P + H * 0.01, 1.0);
+    return dot((clip.xy / clip.w * 0.5 + 0.5 - vUv) / uTexel, away) < 0.0 ? -H : H;
+  }
   /** Linien, wenn sie der Sonne folgen. Sucht die ganze Linienbreite ab statt nur ihren Rand, und dreht die Suche von Teilbild zu Teilbild.
    *  So bleiben Linien auch an schmalen Stellen geschlossen und werden glatt. */
   void sunLines(vec4 info, vec3 P, vec3 N, float eps, inout float line, inout float glow, inout vec3 bright, inout vec2 outward) {
     float turn = fract(float(uSeed) * 0.6180339887) * 0.7853981634, wide = uHighlightWidth, best = 0.0, drop = 0.0;
-    int rings = int(clamp(ceil(max(uOutlineWidth, wide) / 1.5), 1.0, 4.0));
-    vec2 away = vec2(0.0), across = vec2(0.0), at = vUv;
+    int rings = int(clamp(ceil(max(uOutlineWidth, wide) / 1.5), 1.0, 4.0)), nearest = 99;
+    vec2 away = vec2(0.0), beside = vec2(0.0), across = vec2(0.0), at = vUv;
     vec3 Qb = P, Mb = N;
+    bool thin = thinRim(info.a);
+    // Richtung zu einem dünnen Rand gleich daneben: Dort endet nur die Schicht, da leuchtet nichts.
+    vec2 wall = info.a > 1.5 ? vec2(cos((info.a - 2.0) * 6.2831853), sin((info.a - 2.0) * 6.2831853)) : vec2(0.0);
     for (int i = 0; i < 8; i++) {
       float a = float(i) * 0.7853981634 + turn;
       vec2 dir = vec2(cos(a), sin(a));
+      bool blocked = thin;
       for (int k = 1; k <= rings; k++) {
         float part = float(k) / float(rings), above;
         float far = dropAt(vUv + dir * uTexel * uOutlineWidth * part, P, N, eps, above);
         if (far > 0.0) { line = max(line, above > 0.06 ? uOutline : uSeam); if (above > 0.06) outward += dir; }
         vec2 q = vUv + dir * uTexel * wide * part;
+        if (!blocked && thinRim(texture2D(tInfo, q).a)) { blocked = true; beside += dir; }
+        if (blocked) continue;
         far = dropAt(q, P, N, eps, above);
-        if (far > 0.0) { away += dir; drop = max(drop, far); continue; }
+        if (far > 0.0) {
+          // An Ecken gehört jeder Punkt zur nächsten Kante.
+          if (k < nearest) { nearest = k; away = vec2(0.0); drop = 0.0; }
+          if (k == nearest) { away += dir; drop = max(drop, far); }
+          continue;
+        }
         float d = texture2D(tDepth, q).r;
         if (d >= 1.0 || q != clamp(q, 0.0, 1.0)) continue;
         vec4 iq = texture2D(tInfo, q);
         vec3 Q = viewPos(q, d), M = octDecode(iq.xy);
         if (dot(N, M) >= 0.95 || dot(N, Q - P) >= eps || dot(M, P - Q) >= eps) continue;
-        // Eine Kante leuchtet, wenn ihre Schräge zwischen beiden Flächen zur Sonne zeigt.
-        float hit = smoothstep(0.35, 0.65, dot(normalize(N + M), uSunView)) * smoothstep(0.0, 0.3, max(lit(info.z), lit(iq.z)));
+        float hit = facesSun(N, M) * smoothstep(0.0, 0.3, max(lit(info.z), lit(iq.z)));
         across += dir * hit;
         if (hit > best) { best = hit; Qb = Q; Mb = M; at = q; }
         if (hit > 0.0) bright = max(bright, texture2D(tColor, q).rgb);
       }
     }
-    if (best > 0.01 && dot(across, across) > 1e-4) {
-      across = normalize(across);
-      best *= min(openFace(at, Qb, Mb, across), openFace(vUv, P, N, -across));
-      if (best > 0.01) best *= goesOn(P, N, Qb, Mb, across);
-      if (best > 0.01) glow = max(glow, best * sunReaches(P + normalize(N + Mb) * 0.02));
-    }
-    // Umriss zur Sonne hin. Böden bleiben außen vor, sonst leuchtet der Horizont.
-    float aside = length(uSunView.xy);
-    if (info.a < 0.75 || dot(away, away) < 0.05 || aside < 0.05) return;
-    away = normalize(away);
-    // Steht die Sonne genau hinter der Kamera, zeigt kein Umriss zu ihr.
-    float rim = smoothstep(0.1, 0.5, dot(away, uSunView.xy / aside)) * smoothstep(0.05, 0.3, aside) * smoothstep(0.04, 0.08, drop);
+    // Auf der Sonnenseite bekommen dünne Ränder auch keine dunkle Kontur, sonst säße sie neben der hellen Linie.
+    if (thin) { if (dot(N, uSunView) > 0.1) line = 0.0; return; }
+    if (best > 0.01 && dot(across, across) > 1e-4) glow = max(glow, best * openFace(at, Qb, Mb, normalize(across)));
+    // Umriss. Böden bleiben außen vor, sonst leuchtet der Horizont.
+    if (info.a < 0.75 || dot(away, away) < 0.05) return;
+    if (dot(normalize(away), wall) > 0.6) return;
+    // An der Ecke daneben zählt nur die andere Kante. Stößt die Fläche selbst an so einen Rand, gehört er zu ihrem Umriss.
+    if (dot(wall, wall) > 0.5) away -= wall * max(dot(away, wall), 0.0);
+    else away += beside;
+    if (dot(away, away) < 0.05) return;
+    vec3 H = behindEdge(P, N, normalize(away));
+    float rim = max(facesSun(N, H), smoothstep(0.3, 0.55, dot(H, uSunView))) * (dot(N, uSunView) > 0.02 ? smoothstep(0.015, 0.03, drop) : smoothstep(0.04, 0.08, drop));
+    // Im Schatten leuchtet nichts. Zeigt die Fläche selbst von der Sonne weg, zählt nur die dahinter.
     if (dot(N, uSunView) > 0.02) rim *= smoothstep(0.0, 0.3, lit(info.z));
-    if (rim < 0.01) return;
-    // Zählt nur, wenn auch der grobe Umriss zur Sonne zeigt. Kleine Stufen darin, etwa am Ärmelrand, ergäben sonst helle Flecken.
-    vec2 coarse = vec2(0.0);
-    float around = max(within(P, 0.05) * perBlock(P), wide * 1.5), above;
-    for (int i = 0; i < 12; i++) {
-      float a = float(i) * 0.5235987756 + turn;
-      vec2 dir = vec2(cos(a), sin(a));
-      // Auch hinter einer schmalen Lücke ist draußen, etwa zwischen Arm und Körper.
-      for (int k = 1; k <= 5; k++) if (dropAt(vUv + dir * uTexel * mix(wide, around, float((k - 1) * (k - 1)) / 16.0), P, N, eps, above) > 0.04) { coarse += dir; break; }
-    }
-    if (dot(coarse, coarse) > 0.5) rim *= smoothstep(0.1, 0.5, dot(normalize(coarse), uSunView.xy / aside));
-    if (rim > 0.01) rim *= sunReaches(P + vec3(away * (wide + 1.5) / perBlock(P), 0.0));
-    line *= 1.0 - rim * uHighlight;
-    // Liegt gleich daneben schon eine leuchtende Kante, reicht diese eine Linie.
-    for (int i = 1; i <= 8 && rim > 0.01; i++) {
-      float step = wide * 0.5 * float(i);
-      vec2 q = vUv - away * uTexel * step;
-      float d = texture2D(tDepth, q).r;
-      if (d >= 1.0) break;
-      vec4 iq = texture2D(tInfo, q);
-      vec3 Q = viewPos(q, d), M = octDecode(iq.xy);
-      if (dot(N, M) >= 0.95) continue;
-      if (dot(N, Q - P) < eps && dot(M, P - Q) < eps && lit(iq.z) > 0.15 && dot(normalize(N + M), uSunView) > 0.5) rim *= smoothstep(1.5, 4.0, float(i) * 0.5);
-      break;
-    }
     glow = max(glow, rim);
   }
 
@@ -222,8 +191,8 @@ export const EDGES = /* glsl */ `
     vec3 bright = color.rgb;
 
     if (uSunEdges) {
-      float leak = lit(info.z) > 0.02 && dot(N, uSunView) > 0.05 ? touching(P, N) : 0.0, peak = max(color.r, max(color.g, color.b));
-      if (leak > 0.0) color.rgb = shadeBeside(P, N, color.rgb * 0.25 * pow(max(color.rgb, 1e-4) / max(peak, 1e-4), vec3(uShadowSaturation)));
+      float leak = lit(info.z) > 0.02 && dot(N, uSunView) > 0.05 ? touching(P, N) : 0.0;
+      if (leak > 0.0) color.rgb = shadeBeside(P, N, color.rgb);
       bright = color.rgb;
       sunLines(info, P, N, eps, line, glow, bright, outward);
       // Sonst bricht die dunkle Kontur die helle Linie an schmalen Stellen auf.
