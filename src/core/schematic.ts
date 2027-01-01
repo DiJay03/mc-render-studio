@@ -1,7 +1,9 @@
 import type { Cells } from './blocks';
+import type { Vec3 } from './nodes';
 import { MAX_CELLS, MAX_COORD } from './blocks';
 import { connects, modernBlock, translate } from './minecraft';
 import { isOrigin, originOf } from './packBlocks';
+import { dyeAt, MAX_THINGS, readBlockEntity, readEntity, stateOrigin, type Thing } from './things';
 import { parseNbt, unpack, type Nbt, type NbtObject } from './nbt';
 
 export interface Schematic {
@@ -13,13 +15,21 @@ export interface Schematic {
   unknown: string[];
   /** Unsichtbare Blöcke im Inneren wurden weggelassen. */
   hollow: boolean;
+  /** Schilder, Banner, Köpfe, Rahmen, Displays … */
+  things: Thing[];
+  /** Entities, die das Programm nicht zeichnen kann, mit Anzahl */
+  skipped: Record<string, number>;
 }
 /** Unsichtbares, auch im Spiel */
 const NOTHING = /^(minecraft:)?(air|cave_air|void_air|structure_void|barrier|light|moving_piston|undefined)$/;
 type State = { name: string; props: Record<string, string> };
 /** Ein Quader voller Blöcke. `at` liefert die Nummer in `states`, Reihenfolge x, dann z, dann y. */
-interface Region { size: [number, number, number]; origin: [number, number, number]; states: State[]; at: ArrayLike<number> }
+interface Region { size: [number, number, number]; origin: [number, number, number]; states: State[]; at: ArrayLike<number>; tiles?: Tagged[]; entities?: Tagged[]; old?: boolean }
+/** Zusatzdaten mit Ort im Bereich */
+interface Tagged { pos: number[]; data: NbtObject }
 
+/** Auch im Spiel unsichtbar oder leer */
+const QUIET = /^(marker|interaction|area_effect_cloud|item_display|block_display|text_display|armor_stand|item|ArmorStand|Item|player)$/;
 /** Ab so vielen Blöcken entfallen die im Inneren, die niemand sieht. */
 const HOLLOW_FROM = 60000;
 const MAX_VOLUME = 120e6;
@@ -33,6 +43,16 @@ const volumeOf = (size: number[]) => {
   if (v > MAX_VOLUME) throw new Error(`Der Bereich ist mit ${size.join(' × ')} Blöcken zu groß. Bitte in Minecraft einen kleineren Ausschnitt speichern.`);
   return v;
 };
+const tags = (v: Nbt | undefined): NbtObject[] => (Array.isArray(v) ? v : []).map(obj).filter((x) => x !== null);
+const three = (v: Nbt | undefined) => { const l = Array.isArray(v) || ArrayBuffer.isView(v) ? Array.from(v as Nbt[], int) : []; return l.length === 3 && l.every(Number.isFinite) ? l : null; };
+const named = (list: NbtObject[], k = ['x', 'y', 'z']): Tagged[] => list.flatMap((data) => { const pos = k.map((n) => int(data[n])); return pos.every(Number.isFinite) ? [{ pos, data }] : []; });
+/** Ort von Entities: Je nach Programm zählt er ab der Ecke des Baus oder als Weltkoordinate. Es gilt, was im Bau liegt. */
+function entitiesIn(list: NbtObject[], size: number[], corners: (number[] | null)[]): Tagged[] {
+  const all = list.flatMap((e): Tagged[] => { const inner = obj(e.Data), data = inner ? { ...inner, id: e.Id ?? inner.id } : e, pos = three(e.Pos ?? inner?.Pos); return pos ? [{ pos, data }] : []; });
+  const tries = [[0, 0, 0], ...corners.filter((c) => c !== null)].map((c) => ({ c, hits: all.filter(({ pos }) => pos.every((p, i) => p - c[i] >= -1 && p - c[i] <= size[i] + 1)).length }));
+  const { c } = tries.reduce((a, b) => (b.hits > a.hits ? b : a));
+  return all.map(({ pos, data }) => ({ data, pos: pos.map((p, i) => p - c[i]) }));
+}
 const propsOf = (v: Nbt | undefined) => Object.fromEntries(Object.entries(obj(v) ?? {}).map(([k, x]) => [k, String(x)]));
 /** „minecraft:oak_log[axis=x]“ */
 const stateOf = (text: string): State => {
@@ -52,7 +72,12 @@ function readSponge(root: NbtObject): Region {
     do { if (p >= data.length || shift > 28) throw broken(); b = data[p++]; v |= (b & 127) << shift; shift += 7; } while (b & 128);
     at[i] = v;
   }
-  return { size, origin: [0, 0, 0], states, at };
+  const meta = obj(root.Metadata), offset = three(root.Offset), we = obj(meta?.WorldEdit), shift = [meta?.WEOffsetX, meta?.WEOffsetY, meta?.WEOffsetZ].map((x) => int(x)), origin = three(we?.Origin);
+  const corner = offset && shift.every(Number.isFinite) ? offset.map((o, i) => o - shift[i]) : null, tiles = tags(blocks.BlockEntities ?? root.BlockEntities ?? root.TileEntities);
+  return {
+    size, origin: [0, 0, 0], states, at, tiles: tiles.flatMap((t) => { const pos = three(t.Pos); return pos ? [{ pos, data: obj(t.Data) ?? t }] : []; }),
+    entities: entitiesIn(tags(root.Entities), size, [offset, corner, offset && origin && offset.map((o, i) => o + origin[i])]),
+  };
 }
 
 /** MCEdit und WorldEdit bis 1.12 (.schematic) mit Blocknummern. */
@@ -66,6 +91,12 @@ function readLegacy(root: NbtObject): Region {
     let s = index.get(key);
     if (s === undefined) { const [name, props] = modernBlock(key >> 4, key & 15); index.set(key, (s = states.push({ name, props }) - 1)); }
     at[i] = s;
+  }
+  const tiles = named(tags(root.TileEntities));
+  for (const { pos: [x, y, z], data: d } of tiles) {
+    const i = (y * size[2] + z) * size[0] + x, was = states[at[i]];
+    const now = was && oldBlock(was, d);
+    if (now) at[i] = states.push(now) - 1;
   }
   const [w, h, l] = size, get = (x: number, y: number, z: number) => (x < 0 || z < 0 || y < 0 || x >= w || z >= l || y >= h ? null : states[at[(y * l + z) * w + x]]);
   // Verbindungen von Zäunen und Scheiben und die obere Hälfte von Türen ergeben sich erst aus den Nachbarn.
@@ -85,7 +116,18 @@ function readLegacy(root: NbtObject): Region {
     if (id === undefined) joined.set(key, (id = states.push({ name, props }) - 1));
     at[i] = id;
   }
-  return { size, origin: [0, 0, 0], states, at };
+  return { size, origin: [0, 0, 0], states, at, tiles, entities: entitiesIn(tags(root.Entities), size, [three([root.WEOriginX, root.WEOriginY, root.WEOriginZ].map((v) => v ?? NaN))]), old: true };
+}
+/** Vor 1.13 standen Kopfart, Banner- und Bettfarbe nur in den Zusatzdaten. */
+function oldBlock(s: State, d: NbtObject): State | null {
+  const name = s.name.replace('minecraft:', '');
+  if (/(head|skull)$/.test(name) && d.SkullType !== undefined) {
+    const kind = ['skeleton', 'wither_skeleton', 'zombie', 'player', 'creeper', 'dragon'][int(d.SkullType)] ?? 'skeleton', wall = s.props.facing && !/^(up|down)$/.test(s.props.facing);
+    return { name: `${kind}_${wall ? 'wall_' : ''}${/skeleton/.test(kind) ? 'skull' : 'head'}`, props: wall ? { facing: s.props.facing } : { rotation: String(int(d.Rot) & 15 || 0) } };
+  }
+  if (/banner$/.test(name) && d.Base !== undefined) return { ...s, name: `${dyeAt(int(d.Base), true)}_${/wall_banner$/.test(name) ? 'wall_' : ''}banner` };
+  if (/bed$/.test(name) && d.color !== undefined) return { ...s, name: `${dyeAt(int(d.color), false)}_bed` };
+  return null;
 }
 const isFull = (s: State) => { const b = translate(s.name, s.props).block; return !!b && !/\|[bx]/.test(b); };
 
@@ -105,7 +147,7 @@ function readLitematic(root: NbtObject): Region[] {
       const bit = i * bits, w = Math.floor(bit / 32), o = bit % 32;
       at[i] = ((words[w] >>> o) | (o + bits > 32 ? words[w + 1] << (32 - o) : 0)) & mask;
     }
-    return { size, origin, states, at };
+    return { size, origin, states, at, tiles: named(tags(r!.TileEntities)), entities: entitiesIn(tags(r!.Entities), size, [raw.map((s) => (s < 0 ? s + 1 : 0))]) };
   });
 }
 
@@ -120,7 +162,10 @@ function readStructure(root: NbtObject): Region {
     const [x, y, z] = pos.map(int);
     if (x >= 0 && y >= 0 && z >= 0 && x < size[0] && y < size[1] && z < size[2]) at[(y * size[2] + z) * size[0] + x] = int(o.state) + 1;
   }
-  return { size, origin: [0, 0, 0], states, at };
+  return {
+    size, origin: [0, 0, 0], states, at, tiles: tags(blocks).flatMap((b) => { const pos = three(b.pos), data = obj(b.nbt); return pos && data ? [{ pos, data }] : []; }),
+    entities: tags(root.entities).flatMap((e) => { const pos = three(e.pos), data = obj(e.nbt); return pos && data ? [{ pos, data }] : []; }),
+  };
 }
 
 const AXIOM = 0x0ae5bb36;
@@ -149,14 +194,19 @@ function readAxiom(root: NbtObject): Region[] {
   const lo = [0, 1, 2].map((k) => list.reduce((m, r) => Math.min(m, r.pos[k]), Infinity)), hi = [0, 1, 2].map((k) => list.reduce((m, r) => Math.max(m, r.pos[k]), -Infinity));
   const size = hi.map((v, k) => (v - lo[k] + 1) * 16) as Region['size'];
   // Weit verstreute Würfel bleiben einzeln, sonst wäre der gemeinsame Bereich riesig.
-  if (size[0] * size[1] * size[2] > 60e6) return list.map((r) => ({ size: [16, 16, 16], origin: r.pos.map((v, k) => (v - lo[k]) * 16) as Region['origin'], states: r.states, at: r.at }));
+  const corner = lo.map((v) => v * 16), local = (t: Tagged): Tagged => ({ ...t, pos: t.pos.map((p, k) => p - corner[k]) });
+  const extra = { tiles: named(tags(root.BlockEntities)).map(local), entities: tags(root.Entities).flatMap((data) => { const pos = three(data.Pos); return pos ? [local({ pos, data })] : []; }) };
+  if (size[0] * size[1] * size[2] > 60e6) {
+    const single = list.map((r): Region => ({ size: [16, 16, 16], origin: r.pos.map((v, k) => (v - lo[k]) * 16) as Region['origin'], states: r.states, at: r.at }));
+    return [...single, { size: [1, 1, 1], origin: [0, 0, 0], states: [{ name: 'air', props: {} }], at: [0], ...extra }];
+  }
   const n = volumeOf(size), at = new Uint32Array(n), states: State[] = [{ name: 'air', props: {} }], index = new Map<string, number>();
   for (const r of list) {
     const ids = r.states.map((s) => { const key = s.name + JSON.stringify(s.props); let i = index.get(key); if (i === undefined) index.set(key, (i = states.push(s) - 1)); return i; });
     const [x0, y0, z0] = r.pos.map((v, k) => (v - lo[k]) * 16);
     for (let y = 0, i = 0; y < 16; y++) for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++, i++) at[((y0 + y) * size[2] + z0 + z) * size[0] + x0 + x] = ids[r.at[i]];
   }
-  return [{ size, origin: [0, 0, 0], states, at }];
+  return [{ size, origin: [0, 0, 0], states, at, ...extra }];
 }
 
 /** Liest .schem, .schematic, .litematic, .nbt und .bp. Der Bau steht danach mittig auf Höhe 0. */
@@ -185,6 +235,9 @@ export async function parseSchematic(file: Uint8Array): Promise<Schematic> {
     blocks.forEach((b, i) => { if (used[i] && !b.known) unknown.add(b.name.replace('minecraft:', '')); });
     return { ...r, blocks };
   });
+  // Baupläne nur aus Displays oder Rüstungsständern brauchen trotzdem einen Platz; dort steht dann ein unsichtbarer Block.
+  const alone = min[0] === Infinity ? parts.flatMap(({ entities = [], origin }) => entities.filter((e) => readEntity(e.data, [0, 0, 0])).map((e) => e.pos.map((p, i) => Math.floor(p + origin[i])))) : [];
+  for (const p of alone) for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], p[k]); max[k] = Math.max(max[k], p[k]); }
   if (min[0] === Infinity) throw new Error('Der Bereich enthält nur Luft.');
   const size = max.map((v, i) => v - min[i] + 1) as Schematic['size'];
   if (size[0] > MAX_COORD * 2 || size[2] > MAX_COORD * 2 || size[1] > MAX_COORD) throw new Error(`Der Bau ist mit ${size.join(' × ')} Blöcken zu groß. Möglich sind ${MAX_COORD * 2} × ${MAX_COORD} × ${MAX_COORD * 2} (Breite × Höhe × Tiefe).`);
@@ -205,5 +258,23 @@ export async function parseSchematic(file: Uint8Array): Promise<Schematic> {
       cells[`${x + origin[0] + shift[0]},${y + origin[1] + shift[1]},${z + origin[2] + shift[2]}`] = b;
     }
   }
-  return { cells, size, count: total, unknown: [...unknown].sort(), hollow: hollow && Object.keys(cells).length < total };
+  if (alone.length) cells['0,0,0'] = 'stone|n';
+  const things: Thing[] = [], skipped: Record<string, number> = {};
+  for (const { origin, tiles = [], entities = [], old } of parts) {
+    const local = (pos: number[]) => pos.map((p, i) => p + origin[i] + shift[i]) as Vec3;
+    for (const { pos, data } of tiles) {
+      const at = local(pos), key = at.join(), moved = /(^|:)(piston|moving_piston)$/i.test(String(data.id ?? data.Id)) ? stateOrigin(data.blockState) : null;
+      // Gerade fahrende Kolben: Der verschobene Block steht nur in den Zusatzdaten.
+      if (moved && !cells[key]) { const t = translate(moved.replace(/\[.*/, ''), stateOf(moved).props); cells[key] = `${t.block ?? 'stone|n'}${t.block?.includes('|') || !t.block ? '' : '|'}|${moved}`; continue; }
+      const name = cells[key]?.split('|')[2], thing = name && things.length < MAX_THINGS ? readBlockEntity(data, at, name, old) : null;
+      if (thing) things.push(thing);
+    }
+    const visit = (data: NbtObject, at: Vec3, depth: number) => {
+      const id = String(data.id ?? data.Id ?? '').replace('minecraft:', ''), thing = things.length < MAX_THINGS ? readEntity(data, at, old) : null;
+      if (thing) things.push(thing); else if (id && !QUIET.test(id)) skipped[id] = (skipped[id] ?? 0) + 1;
+      if (depth < 8) for (const p of tags(data.Passengers)) visit({ ...p }, at, depth + 1);
+    };
+    for (const { pos, data } of entities) { const at = local(pos); if (at.every((v) => Math.abs(v) < 2000)) visit(data, at, 0); }
+  }
+  return { things, skipped, cells, size, count: total, unknown: [...unknown].sort(), hollow: hollow && Object.keys(cells).length < total };
 }

@@ -4,7 +4,7 @@ Lokaler 3D-Editor und Renderer für Minecraft-Szenen. Version 2.0.
 
 ## Windows-Programm
 
-`MC-Render-Studio-Setup-2.7.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
+`MC-Render-Studio-Setup-2.8.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
 
 - **„Der Computer wurde durch Windows geschützt“:** Das Programm ist nicht signiert, deshalb kennt Windows es nicht. „Weitere Informationen“ > „Trotzdem ausführen“.
 - **Bisher im Browser gearbeitet?** Projektdateien lassen sich normal öffnen. Eigene Posen, Looks und Kameras im Browser über „Exportieren“ sichern und im Programm importieren.
@@ -159,9 +159,11 @@ Regler: ziehen, mit den Pfeiltasten in kleinen Schritten ändern, Doppelklick st
   Anderer Platz: Bau auswählen, mit G waagerecht verschieben, dann „Höhe an Figur anpassen“.
 - **Wie in Minecraft:** Mit geladenen Minecraft-Dateien hat jeder Block sein echtes Modell in seinem Blockstate, dazu Wasser und Lava mit richtigen Höhen, Strömung und gefluteten Blöcken. Unter „Objekt“ > „Darstellung“ lässt sich das umstellen.
   Bauten aus älteren Projekten bitte einmal neu importieren, denn dort sind nicht alle Blockstates gespeichert.
-- **Noch nicht dabei:** Köpfe, Banner und andere Blöcke, die das Spiel ohne Modelldatei zeichnet; Truhen und Shulker-Kisten haben eine einfache Form. Entities und die Biome der Map werden noch nicht gelesen.
+- **Truhen, Schilder und Entities:** Mit geladenen Minecraft-Dateien erscheinen auch Blöcke, die das Spiel selbst zeichnet: Truhen, Shulker-Kisten, Betten, Köpfe, Banner mit Mustern, Krüge, Kupfergolem-Statuen und Schilder mit ihrer Schrift. Dazu kommen Item-Rahmen, Rüstungsständer mit Rüstung, Trims und Items in der Hand, Gemälde, Block-, Item- und Text-Displays, liegende Items sowie Items in Regalen und auf Lagerfeuern. Alles benutzt das Texturepack des Baus, auch eigene Item-Modelle über `custom_model_data` oder `item_model`. „Entities anzeigen“ im Reiter „Objekt“ blendet Rahmen, Ständer, Displays und Ähnliches aus.
+- **Skins von Spielerköpfen** lädt das Windows-Programm beim Import von Mojang (`textures.minecraft.net`); übertragen wird nur die Kennung des Bildes. Danach liegen sie im Projekt. Ohne Internet und im Browser zeigen die Köpfe Steve.
+- **Noch nicht dabei:** Tiere und Monster, Bilder auf Karten, die Biome der Map und eigene Entity-Modelle von OptiFine. Was beim Import ausgelassen wurde, steht im Hinweis danach. Maps aus Projekten vor Version 2.8 einmal neu importieren, damit die Zusatzdaten dazukommen.
 - **Vereinfacht, ohne Minecraft-Dateien:** Treppen, Stufen, Zäune, Mauern, Scheiben, Türen, Falltüren, Fackeln, Laternen, Teppiche, Schnee, Pflanzen und liegende Stämme behalten ihre Form.
-  Ohne Texturepack sind die Texturen eigene, denn die Originale darf das Programm nicht mitliefern. Schilder, Banner, Köpfe, Schienen, Knöpfe und Redstone-Leitungen fehlen.
+  Ohne Texturepack sind die Texturen eigene, denn die Originale darf das Programm nicht mitliefern. Schilder, Banner, Köpfe, Schienen, Knöpfe und Redstone-Leitungen fehlen ohne Minecraft-Dateien.
 - **Unbekannte Blöcke**, etwa aus Mods, werden Stein. Eine Meldung nennt ihre Namen.
 - **Größe:** bis 512 × 256 × 512 Blöcke und 400 000 sichtbare. Bei großen Bauten fallen verdeckte Blöcke im Inneren weg. Am besten nur den Ausschnitt speichern, den die Kamera sieht.
 - Der Bau ist ein normales Blöcke-Objekt und lässt sich mit B weiterbauen.

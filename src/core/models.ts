@@ -1,5 +1,5 @@
 import type { Vec3 } from './nodes';
-import { gameTint, type Props, type Tex } from './packBlocks';
+import { gameTint, type Props, type Tex, type Tint } from './packBlocks';
 
 /** Liest Blockstates und Modelle im Format des Spiels. Die Dateien stammen vom Rechner der Person, mitgeliefert wird nichts davon. */
 type Json = Record<string, unknown>;
@@ -95,14 +95,18 @@ export class ModelBook {
   knows = async (id: string) => (await this.states(id)).length > 0;
 
   /** Modell samt allem, was es von seinen Vorlagen erbt. */
-  private model(name: string, depth = 0): Promise<Json | null> {
+  model(name: string, depth = 0): Promise<Json | null> {
     const [ns, path] = split(name), key = `${ns}:${path}`;
     let m = this.models.get(key);
     if (!m) this.models.set(key, (m = (async () => {
       const own = (await this.source.json(`${ns}/models/${path}.json`))[0];
       if (!isObj(own) || depth > 30) return null;
       const parent = typeof own.parent === 'string' && !own.parent.includes('builtin/') ? await this.model(own.parent, depth + 1) : null;
-      return { elements: own.elements ?? parent?.elements, textures: { ...(parent?.textures as Json), ...(isObj(own.textures) ? own.textures : {}) } };
+      const builtin = typeof own.parent === 'string' ? own.parent.match(/builtin\/(\w+)$/)?.[1] : undefined;
+      return {
+        elements: own.elements ?? parent?.elements, textures: { ...(parent?.textures as Json), ...(isObj(own.textures) ? own.textures : {}) },
+        display: { ...(parent?.display as Json), ...(isObj(own.display) ? own.display : {}) }, builtin: builtin ?? parent?.builtin, overrides: own.overrides,
+      };
     })()));
     return m;
   }
@@ -114,25 +118,28 @@ export class ModelBook {
     for (const s of states) {
       const picked = pickModels(s, props);
       if (!picked.length) continue;
-      const parts = await Promise.all(picked.map((list) => Promise.all(list.map(async (c) => ({ weight: c.weight, quads: this.quads(await this.model(c.model), c, id, props) })))));
+      const parts = await Promise.all(picked.map((list) => Promise.all(list.map(async (c) => ({ weight: c.weight, quads: this.quads(await this.model(c.model), c, (i) => gameTint(split(id)[1], props, i)) })))));
       return parts.filter((p) => p.some((v) => v.quads.length));
     }
     return [];
   }
 
-  private quads(model: Json | null, c: Choice, id: string, props: Props): Quad[] {
+  /** Bild hinter einem Verweis wie „#side“. */
+  texture(model: Json | null, ref: unknown): { tex: string; sheer: boolean } | null {
+    const textures = (model?.textures ?? {}) as Json;
+    let v = ref, sheer = false;
+    for (let i = 0; i < 20; i++) {
+      if (isObj(v)) { sheer ||= v.force_translucent === true; v = v.sprite; }
+      if (typeof v !== 'string') return null;
+      if (v[0] !== '#') { const [ns, path] = split(v), tex = ns === 'minecraft' ? path : `${ns}:${path}`; return this.source.has(tex) ? { tex, sheer } : null; }
+      v = textures[v.slice(1)];
+    }
+    return null;
+  }
+
+  quads(model: Json | null, c: { x: number; y: number; z: number; lock: boolean }, tintOf: (index: number) => Tint | undefined): Quad[] {
     const out: Quad[] = [], textures = (model?.textures ?? {}) as Json;
     const spin = (p: number[]) => around(p, [8, 8, 8], (v) => turn(turn(turn(v, 2, -c.z), 0, -c.x), 1, -c.y));
-    const find = (ref: unknown): { tex: string; sheer: boolean } | null => {
-      let v = ref, sheer = false;
-      for (let i = 0; i < 20; i++) {
-        if (isObj(v)) { sheer ||= v.force_translucent === true; v = v.sprite; }
-        if (typeof v !== 'string') return null;
-        if (v[0] !== '#') { const [ns, path] = split(v), tex = ns === 'minecraft' ? path : `${ns}:${path}`; return this.source.has(tex) ? { tex, sheer } : null; }
-        v = textures[v.slice(1)];
-      }
-      return null;
-    };
     for (const e of Array.isArray(model?.elements) ? model.elements : []) {
       const from = isObj(e) && nums(e.from, 3), to = isObj(e) && nums(e.to, 3);
       if (!from || !to || !isObj(e.faces)) continue;
@@ -140,14 +147,14 @@ export class ModelBook {
       for (const side of SIDE_NAMES) {
         const f = e.faces[side];
         if (!isObj(f)) continue;
-        const ref = typeof f.texture === 'string' ? find(f.texture[0] === '#' ? f.texture : textures[f.texture] ? `#${f.texture}` : f.texture) : null;
+        const ref = typeof f.texture === 'string' ? this.texture(model, f.texture[0] === '#' ? f.texture : textures[f.texture] ? `#${f.texture}` : f.texture) : null;
         if (!ref) continue;
         const flat = CORNERS[side].map((k) => k.map((b, i) => (b ? to[i] : from[i]))), own = nums(f.uv, 4), by = (Number(f.rotation) || 0) / 90;
         let uv = own ? flat.map((_, i) => { const k = (i + by + 4) % 4; return [k === 0 || k === 1 ? own[0] : own[2], k === 0 || k === 3 ? own[1] : own[3]]; }) : flat.map((_, i) => project(side, flat[(i + by + 4) % 4]));
         const turned = flat.map(rotate), p = turned.map(spin), n = normal(p);
         if (!n) continue;
         if (c.lock) uv = locked(side, flat, uv, flat.map(spin));
-        const tint = typeof f.tintindex === 'number' ? gameTint(split(id)[1], props, f.tintindex) : undefined;
+        const tint = typeof f.tintindex === 'number' ? tintOf(f.tintindex) : undefined;
         const quad: Quad = { p: p.flat().map((v) => tidy(v / 16)), uv: uv.flat().map((v) => Math.min(1, Math.max(0, v / FACE_SIZE))), n, tex: { tex: ref.tex, ...(tint && { tint }) }, lit: Number(e.light_emission) > 0, sheer: ref.sheer };
         // Zwei Bilder auf derselben Fläche, wie beim Rand des Grasblocks, werden zu einem.
         const under = out.find((q) => !q.tex.over && q.p.every((v, i) => Math.abs(v - quad.p[i]) < 1e-5) && q.uv.every((v, i) => Math.abs(v - quad.uv[i]) < 1e-5));

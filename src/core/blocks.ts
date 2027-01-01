@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, DataTexture, NearestFilter, SRGBColorSpace } from 'three';
 import { hash, smooth } from './noise';
 import { blankImage, mix, rgb, type PixelImage } from './pixels';
+import type { Panel } from './shapes';
 import { guessOrigin, parseOrigin, type PackLook } from './packBlocks';
 import type { Quad } from './models';
 import type { Vec3 } from './nodes';
@@ -216,8 +217,8 @@ export interface GameQuad extends Quad { image: PixelImage }
 export interface GameModel { parts: { weight: number; quads: GameQuad[] }[][] }
 /** Ruhende Flüssigkeit, ganzes Bild der Strömung und der Ausschnitt für die Seiten. */
 export type FluidImages = [still: PixelImage, flow: PixelImage, side: PixelImage];
-export interface GameImages { models: Record<string, GameModel>; fluids: { water?: FluidImages; lava?: FluidImages } }
-export const NO_GAME: GameImages = { models: {}, fluids: {} };
+export interface GameImages { models: Record<string, GameModel>; fluids: { water?: FluidImages; lava?: FluidImages }; /** Flächen, die das Spiel selbst zeichnet, etwa Truhen; sie liegen in einem eigenen Netz */ extras: Record<string, Panel[]> }
+export const NO_GAME: GameImages = { models: {}, fluids: {}, extras: {} };
 
 /** Welche der 16 × 16 Felder einer Blockseite bedeckt sind; `full` = alle. */
 interface Cover { rows: Uint16Array; full: boolean }
@@ -227,7 +228,7 @@ export interface Atlas {
   texture: DataTexture; tile: Record<string, number>; cols: number; rows: number; size: number; kind: Record<string, Kind>;
   /** Blöcke mit Texturen aus einem Pack, nach Namen im Spiel. */
   pack: Record<string, { look: PackLook; tiles: number[][]; kind: Kind }>;
-  game: Record<string, Baked>; fluids: Partial<Record<'water' | 'lava', number[]>>;
+  game: Record<string, Baked>; fluids: Partial<Record<'water' | 'lava', number[]>>; extras: GameImages['extras'];
 }
 const MAX_ATLAS = 8192;
 const seeThrough = (i: PixelImage) => i.data.some((v, k) => k % 4 === 3 && v < 250);
@@ -268,7 +269,7 @@ export function buildAtlas(materials: string[], own: Record<string, PixelImage>,
   });
   const texture = new DataTexture(data, cols * size, rows * size);
   Object.assign(texture, { magFilter: NearestFilter, minFilter: NearestFilter, colorSpace: SRGBColorSpace, needsUpdate: true });
-  return { texture, tile, cols, rows, size, kind, pack, game, fluids };
+  return { texture, tile, cols, rows, size, kind, pack, game, fluids, extras: real.extras };
 }
 
 /** Ecken jeder Seite gegen den Uhrzeigersinn von außen, links unten beginnend. `face`: 0 oben, 1 Seite, 2 unten. */
@@ -359,12 +360,12 @@ function resolve(cell: string, atlas: Atlas): Look {
   const boxes = form[0] === 'b' ? (form.slice(1).match(/.{6}/g) ?? []).map((b) => [...b].map((c) => parseInt(c, 17) / 16)) : null;
   const axis = form === 'ax' ? 0 : form === 'az' ? 2 : 1, game = origin ? atlas.game[origin] : undefined, wet = fluidOf(origin), fluid = wet && atlas.fluids[wet.kind] ? wet : undefined;
   if (game?.parts.length || (fluid && material === fluid.kind)) return { material, kind: 'solid', full: false, axis, cross: false, boxes: null, turn: false, top: false, tile: 0, tiles: null, game: game?.parts.length ? game : undefined, fluid, loose: !!game && LOOSE.test(game.id), empty: !game?.parts.length };
-  const more = { fluid, empty: form === 'n' };
+  const more = { fluid, empty: form === 'n' || !!(origin && atlas.extras[origin]) };
   if (pack) {
     const { look, tiles, kind } = pack, cross = !!look.cross;
-    return { material, kind, full: !boxes && !cross, axis, cross, boxes: cross ? null : boxes, turn: !!look.turn, top: look.turn === 'top', tile: 0, tiles, parts: look.parts, ...more };
+    return { material, kind, full: !boxes && !cross && !more.empty, axis, cross, boxes: cross ? null : boxes, turn: !!look.turn, top: look.turn === 'top', tile: 0, tiles, parts: look.parts, ...more };
   }
-  return { material, kind: atlas.kind[material], full: !boxes && form !== 'x' && form !== 'n', axis, cross: form === 'x', boxes, turn: !!def?.turn, top: !!def?.top, tile: atlas.tile[material], tiles: null, ...more };
+  return { material, kind: atlas.kind[material], full: !boxes && form !== 'x' && !more.empty, axis, cross: form === 'x', boxes, turn: !!def?.turn, top: !!def?.top, tile: atlas.tile[material], tiles: null, ...more };
 }
 
 type Put = (corner: number[], n: readonly number[], u: number, v: number, col: number, row: number) => void;

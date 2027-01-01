@@ -1,16 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
 import { create } from 'zustand';
-import { NO_GAME, originOfCell, type FluidImages, type GameImages, type GameQuad } from '../core/blocks';
+import { cellAt, NO_GAME, originOfCell, type Cells, type FluidImages, type GameImages, type GameQuad } from '../core/blocks';
 import { ModelBook, type Source } from '../core/models';
 import { openPack } from '../core/pack';
 import { parseOrigin } from '../core/packBlocks';
-import type { PixelImage } from '../core/pixels';
+import { blankImage, type PixelImage } from '../core/pixels';
+import { useStore } from '../core/store';
+import type { Asset } from '../core/doc';
+import { ADDED, place, Pose, type Env, type Panel } from '../core/shapes';
+import { blockExtras, drawThing, skinAsset, type BlockThing, type Drawn, type Thing } from '../core/things';
+import { loadItem } from './items';
 import { contentChanged } from '../render/stage';
 import { faceOf, OpenPack, packStore, usePack, sharePack } from './packs';
 
 /** Modelle und Texturen aus der eigenen Minecraft-Installation. Sie bleiben auf diesem Rechner und landen in keinem Projekt. */
 export interface Installed { id: number; version: string; place: string; at: number }
-interface Bridge { list: () => Promise<Installed[]>; read: (id: number) => Promise<ArrayBuffer | Uint8Array | null> }
+interface Bridge { list: () => Promise<Installed[]>; read: (id: number) => Promise<ArrayBuffer | Uint8Array | null>; skin?: (id: string) => Promise<Uint8Array | null> }
 const bridge = (window as { desktop?: { game?: Bridge } }).desktop?.game;
 export const canSearch = !!bridge;
 interface GameState { game: OpenPack | null; version: string; ready: boolean; busy: boolean; installed: Installed[] }
@@ -62,6 +67,19 @@ export const loadInstalled = (v: Installed) => busy(async () => {
   if (!bytes) throw new Error('Die Datei wurde nicht gefunden. Bitte noch einmal suchen.');
   await use(new Uint8Array(bytes), v.version);
 });
+/** Lädt die Skins von Köpfen bei Mojang. Im Browser erlaubt deren Server das nicht, dort bleibt es bei Steve. */
+export async function loadHeads(ids: string[]): Promise<Record<string, Asset>> {
+  const out: Record<string, Asset> = {}, wanted = [...ids];
+  const one = async (id: string) => {
+    const bytes = bridge?.skin ? await bridge.skin(id) : await fetch(`https://textures.minecraft.net/texture/${id}`, { signal: AbortSignal.timeout(10000) }).then(async (r) => (r.ok ? new Uint8Array(await r.arrayBuffer()) : null));
+    if (!bytes || bytes.length > 200000) return;
+    const data = `data:image/png;base64,${btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''))}`;
+    await loadItem(data);
+    out[skinAsset(id)] = { name: 'Kopf', data, kind: 'head' };
+  };
+  await Promise.all(Array.from({ length: 8 }, async () => { for (let id = wanted.pop(); id; id = wanted.pop()) await one(id).catch(() => {}); }));
+  return out;
+}
 /** Im Windows-Programm genügt es, dass Minecraft installiert ist: Die neueste Version kommt von selbst. */
 export async function ensureGame() {
   while (!useGame.getState().ready || useGame.getState().busy) await new Promise((r) => setTimeout(r, 50));
@@ -85,12 +103,39 @@ const half = (i: PixelImage): PixelImage => {
 /** Packs übereinander, das oberste zuerst, wie im Spiel. */
 class Stack {
   readonly book: ModelBook;
+  private readonly source: Source;
   constructor(private readonly packs: OpenPack[]) {
     const source: Source = { has: (t) => packs.some((p) => p.has(t)), json: async (path) => (await Promise.all(packs.map((p) => (p.pack.files.has(path) ? p.pack.json(path) : null)))).filter((v) => v !== null) };
     this.book = new ModelBook(source);
+    this.source = source;
+  }
+  private readonly envs = new Map<string, Env>();
+  /** Zugang für alles, was Flächen mit eigenem Bild zeichnet. */
+  env(biome: string): Env {
+    let e = this.envs.get(biome);
+    if (!e) this.envs.set(biome, (e = { book: this.book, has: this.source.has, json: this.source.json, face: (t) => this.face(t, biome), skin: async (id) => { const a = useStore.getState().doc.assets[skinAsset(id)]; return a ? loadItem(a.data).catch(() => null) : null; }, glyph }));
+    return e;
   }
   private readonly faces = new Map<string, Promise<PixelImage | null>>();
   readonly face = (t: Parameters<typeof faceOf>[1], biome: string) => faceOf(this.packs, t, biome, this.faces);
+}
+const glyphs = new Map<string, PixelImage | null>();
+/** Zeichen, die keine Bildschrift des Spiels hat, kommen aus den Schriften des Rechners. */
+function glyph(char: string): PixelImage | null {
+  let g = glyphs.get(char);
+  if (g !== undefined) return g;
+  const ctx = Object.assign(document.createElement('canvas'), { width: 32, height: 18 }).getContext('2d', { willReadFrequently: true })!;
+  ctx.font = '15px "Segoe UI Symbol", "Segoe UI", "Noto Sans CJK SC", sans-serif';
+  const width = Math.min(32, Math.ceil(ctx.measureText(char).width)) || 0;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(char, 0, 14);
+  if (width) {
+    g = blankImage(width, 18);
+    const { data } = ctx.getImageData(0, 0, width, 18);
+    for (let i = 3; i < data.length; i += 4) if (data[i] > 110) g.data.set([255, 255, 255, 255], i - 3);
+  }
+  glyphs.set(char, g ?? null);
+  return g ?? null;
 }
 const stacks = new WeakMap<OpenPack, Map<OpenPack | null, Stack>>();
 function stackOf(game: OpenPack, pack: OpenPack | null): Stack {
@@ -104,9 +149,11 @@ const FLUID = { water: 'water' as const, lava: undefined };
 const WATERY = /(^|[[,])waterlogged=true|^(water|kelp|kelp_plant|seagrass|tall_seagrass|bubble_column)(\[|$)/;
 
 async function gameImages(stack: Stack, biome: string, origins: string[]): Promise<GameImages> {
-  const out: GameImages = { models: {}, fluids: {} };
+  const out: GameImages = { models: {}, fluids: {}, extras: {} }, env = stack.env(biome);
   await Promise.all(origins.map(async (origin) => {
     const [id, props] = parseOrigin(origin), parts = await stack.book.bake(id.replace('/', ':'), props);
+    const extras = await blockExtras(env, origin, undefined, !!parts?.length && !ADDED.test(id)).catch((e) => { console.warn(`${origin} ist nicht lesbar`, e); return []; });
+    if (extras.length) out.extras[origin] = extras;
     if (!parts?.length) return;
     out.models[origin] = { parts: await Promise.all(parts.map((list) => Promise.all(list.map(async ({ weight, quads }) => ({
       weight, quads: (await Promise.all(quads.map(async (q) => ({ ...q, image: await stack.face(q.tex, biome) })))).filter((q): q is GameQuad => !!q.image),
@@ -131,6 +178,50 @@ export function useGameImages(on: boolean, ref: string, biome: string, cells: st
     return () => { alive = false; };
   }, [stack, biome, key]);
   return stack && state.stack === stack ? state.images : NO_GAME;
+}
+export interface Decor { blocks: Record<string, Panel[]>; loose: Drawn[] }
+const NO_DECOR: Decor = { blocks: {}, loose: [] };
+/** Zusatzdaten und Entities eines Baus als Flächen. */
+export function useDecor(ref: string, biome: string, cells: Cells, things: Thing[] | undefined, real: GameImages, entities: boolean): Decor {
+  const game = useGame((s) => s.game), pack = usePack(ref), assets = useStore((s) => s.doc.assets), on = real !== NO_GAME && !!things?.length;
+  const heads = useMemo(() => Object.keys(assets).filter((k) => k.startsWith('head-')).join(), [assets]);
+  // Wer weiterbaut, soll nicht jedes Mal alles neu zeichnen: Es zählt nur, was an den Stellen mit Zusatzdaten steht.
+  const placed = useMemo(() => (on ? things! : []).filter((t): t is BlockThing => t.kind === 'block').flatMap((t) => { const origin = originOfCell(cells[t.at.join()] ?? ''); return origin && parseOrigin(origin)[0] === t.id ? [[t, origin] as const] : []; }), [on, things, cells]);
+  const key = useMemo(() => placed.map(([t, o]) => `${t.at.join()} ${o}`).join('\n'), [placed]), [state, set] = useState<{ things?: Thing[]; decor: Decor }>({ decor: NO_DECOR });
+  useEffect(() => {
+    if (!on || !game) return;
+    let alive = true;
+    void (async () => {
+      const stack = stackOf(game, pack ?? null), env = stack.env(biome), decor: Decor = { blocks: {}, loose: [] };
+      // Beschädigte Daten kosten nur das eine Teil, nicht die ganze Map.
+      const safe = async <T,>(what: string, work: () => Promise<T>) => { try { return await work(); } catch (e) { console.warn(`${what} ist nicht lesbar`, e); return null; } };
+      // Alles auf einmal anstoßen: Dateien werden dann nebeneinander entpackt statt eine je Bild.
+      await Promise.all(placed.map(async ([t, origin]) => {
+        const [id, props] = parseOrigin(origin), drawn = !!(await stack.book.bake(id, props))?.length, panels = await safe(id, () => blockExtras(env, origin, t, drawn));
+        if (panels) decor.blocks[t.at.join()] = panels;
+      }));
+      if (entities) decor.loose = (await Promise.all(things!.map((t) => (t.kind === 'block' ? null : safe(t.kind, () => drawThing(env, t)))))).filter((d) => !!d?.panels.length) as Drawn[];
+      if (!alive) return;
+      set({ things, decor });
+      contentChanged();
+    })();
+    return () => { alive = false; };
+  }, [on, game, pack, biome, things, entities, key, heads]);
+  return on && state.things === things ? state.decor : NO_DECOR;
+}
+/** Alle Flächen, die zu Blöcken gehören, an ihrem Platz. */
+export function blockPanelsAt(cells: Cells, real: GameImages, decor: Decor): Panel[] {
+  const out: Panel[] = [];
+  if (real === NO_GAME) return out;
+  const special = new Map<string, Panel[] | undefined>();
+  for (const key in cells) {
+    const cell = cells[key];
+    let usual = special.get(cell);
+    if (usual === undefined && !special.has(cell)) special.set(cell, (usual = real.extras[originOfCell(cell) ?? '']));
+    const panels = decor.blocks[key] ?? usual;
+    if (panels?.length) out.push(...place(panels, new Pose().move(...cellAt(key))));
+  }
+  return out;
 }
 /** Welche dieser Blöcke auch das Spiel nicht kennt. */
 export async function unknownToGame(names: string[]): Promise<string[]> {

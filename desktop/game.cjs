@@ -1,5 +1,5 @@
 // Findet installierte Minecraft-Versionen. Die Oberfläche kann nur Dateien lesen, die hier gefunden wurden.
-const { app, ipcMain } = require('electron');
+const { app, ipcMain, net } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -40,3 +40,13 @@ function search() {
 }
 ipcMain.handle('game-list', () => search());
 ipcMain.handle('game-read', async (_, id) => { const f = Number.isInteger(id) ? found[id] : null; try { return f ? await fs.promises.readFile(f.file) : null; } catch { return null; } });
+
+/** Skin eines Spielerkopfes von Mojang. Übertragen wird nur die Kennung des Bildes. */
+ipcMain.handle('game-skin', async (_, id) => {
+  if (typeof id !== 'string' || !/^[0-9a-f]{32,80}$/.test(id)) return null;
+  try {
+    const r = await net.fetch(`https://textures.minecraft.net/texture/${id}`, { signal: AbortSignal.timeout(10000), credentials: 'omit' });
+    const bytes = r.ok ? Buffer.from(await r.arrayBuffer()) : null;
+    return bytes && bytes.length < 200000 && bytes.readUInt32BE(0) === 0x89504e47 ? bytes : null;
+  } catch { return null; }
+});

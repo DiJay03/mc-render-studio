@@ -31,7 +31,7 @@ const book = new ModelBook(source);
 const image = (a: number): PixelImage => ({ width: 16, height: 16, data: new Uint8ClampedArray(1024).fill(a) });
 const ROCK = image(255), GLASS = image(120), WATER = image(180);
 async function geometry(cells: Cells) {
-  const real: GameImages = { models: {}, fluids: { water: [WATER, WATER, WATER] } };
+  const real: GameImages = { models: {}, extras: {}, fluids: { water: [WATER, WATER, WATER] } };
   for (const c of Object.values(cells)) {
     const o = originOfCell(c)!, parts = await book.bake(...parseOrigin(o));
     if (parts?.length) real.models[o] = { parts: parts.map((l) => l.map((v) => ({ weight: v.weight, quads: v.quads.map((q) => ({ ...q, image: q.sheer ? GLASS : ROCK })) }))) };

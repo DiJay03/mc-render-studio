@@ -3,6 +3,7 @@
  *  braucht daher nur einen Eintrag hier und eine Darstellung in NodeView. */
 
 import type { Cells } from './blocks';
+import type { Thing } from './things';
 import { EFFECTS, effectOf, isSolid, type EffectKind } from './effects';
 import { ARMOR_FIELDS } from './armor';
 import { FACE_FIELDS } from './face';
@@ -39,6 +40,8 @@ export interface SceneNode {
   cube?: CubeData;
   /** Nur bei type 'blocks'. */
   cells?: Cells;
+  /** Nur bei type 'blocks': Schilder, Banner, Item-Rahmen, Displays … */
+  things?: Thing[];
 }
 
 export type Field = {
@@ -173,6 +176,7 @@ export const NODE_DEFS: Record<NodeType, NodeDef> = {
       { key: 'models', label: 'Darstellung', kind: 'choice', default: 'own', options: options({ own: 'Vereinfacht', game: 'Wie in Minecraft' }) },
       { key: 'pack', label: 'Texturen', kind: 'pack', default: '' },
       { key: 'biome', label: 'Gras- und Laubfarbe', kind: 'choice', default: 'plains', options: options(Object.fromEntries(Object.entries(BIOMES).map(([k, b]) => [k, b.label]))), showIf: (p) => !!p.pack || p.models === 'game' },
+      { key: 'entities', label: 'Entities anzeigen', kind: 'bool', default: true, showIf: (p) => p.models === 'game' },
       { key: 'variation', label: 'Farbschwankung', kind: 'number', default: 20, min: 0, max: 100, step: 1, unit: '%' },
       { ...glow(1), label: 'Leuchtende Blöcke' }, ...surface, ...halo, ...OBJECT_LINES,
     ],

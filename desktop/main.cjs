@@ -1,4 +1,4 @@
-// Windows-Programm: zeigt die gebaute Oberfläche in einem eigenen Fenster. Kein Server; ins Internet geht nur die Suche nach Updates.
+// Windows-Programm: zeigt die gebaute Oberfläche in einem eigenen Fenster. Kein Server; ins Internet gehen nur die Suche nach Updates und Skins von Spielerköpfen aus Maps.
 const { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, screen, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');

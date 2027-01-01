@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('desktop', {
   game: {
     list: () => ipcRenderer.invoke('game-list'),
     read: (id) => ipcRenderer.invoke('game-read', Number(id)),
+    skin: (id) => ipcRenderer.invoke('game-skin', String(id)),
   },
   updates: {
     get: () => ipcRenderer.invoke('update-get'),

@@ -5,11 +5,12 @@ import { characterOf } from '../core/character';
 import { insertTerrain } from '../core/terrain';
 import { createNode } from '../core/nodes';
 import { parseSchematic } from '../core/schematic';
+import { skinAsset, skinsOf } from '../core/things';
 import { useStore } from '../core/store';
 import { importBackdrop } from './backdrops';
 import { importBlock } from './blocks';
 import { importPack, isPackFile, usePacks } from './packs';
-import { ensureGame, importGame, isGameFile, unknownToGame, useGame } from './game';
+import { ensureGame, importGame, isGameFile, loadHeads, unknownToGame, useGame } from './game';
 import { importItem, loadItem } from './items';
 import { useTabs } from '../core/tabs';
 import { isProjectFile, openDropped } from './files';
@@ -39,16 +40,20 @@ const SCHEMATIC = /\.(schem|schematic|litematic|nbt|bp)$/i;
 /** Bau aus Minecraft als Blöcke-Objekt, die Figur steht danach darin. */
 export async function importSchematic(file: File) {
   try {
-    const { cells, size, unknown: guessed, hollow } = await parseSchematic(new Uint8Array(await file.arrayBuffer()));
+    const { cells, size, unknown: guessed, hollow, things, skipped } = await parseSchematic(new Uint8Array(await file.arrayBuffer()));
     await ensureGame();
     const real = !!useGame.getState().game, unknown = await unknownToGame(guessed);
-    const node = createNode('blocks', { name: file.name.replace(SCHEMATIC, ''), cells, props: { pack: usePacks.getState().active, models: 'game', ...(real && { variation: 0 }) } });
-    const { apply, select } = useStore.getState();
-    apply((d) => insertTerrain(d, node));
+    const { apply, select, doc } = useStore.getState(), heads = skinsOf(things), loaded = await loadHeads(heads.filter((h) => !doc.assets[skinAsset(h)]).slice(0, 1000)), steves = heads.filter((h) => !doc.assets[skinAsset(h)] && !loaded[skinAsset(h)]).length;
+    const left = Object.entries(skipped).sort((a, b) => b[1] - a[1]);
+    const node = createNode('blocks', { name: file.name.replace(SCHEMATIC, ''), cells, ...(things.length > 0 && { things }), props: { pack: usePacks.getState().active, models: 'game', ...(real && { variation: 0 }) } });
+    apply((d) => insertTerrain({ ...d, assets: { ...d.assets, ...loaded } }, node));
     select([node.id]);
     const notes = [
       ...(unknown.length ? [`Für ${unknown.length === 1 ? 'einen unbekannten Block' : `${unknown.length} unbekannte Blöcke`} steht jetzt Stein: ${unknown.slice(0, 12).join(', ')}${unknown.length > 12 ? ' …' : ''}${real ? `. Minecraft ${useGame.getState().version} kennt sie nicht. Stammt die Map aus einer neueren Version, lade diese unter „Texturen“.` : ''}`] : []),
       ...(hollow ? ['Unsichtbare Blöcke tief im Inneren wurden weggelassen, damit die Ansicht flüssig bleibt.'] : []),
+      ...(left.length ? [`Diese Entities kann das Programm noch nicht zeigen: ${left.slice(0, 12).map(([id, n]) => (n > 1 ? `${n} × ${id}` : id)).join(', ')}${left.length > 12 ? ' …' : ''}.`] : []),
+      ...(steves ? [`${steves === 1 ? 'Ein Spielerkopf zeigt' : `${steves} Spielerköpfe zeigen`} Steve, weil der Skin nicht geladen werden konnte. Dafür ist im Windows-Programm eine Internetverbindung nötig.`] : []),
+      ...(things.length && !real ? ['Schrift auf Schildern, Köpfe, Item-Rahmen, Displays und Rüstungsständer erscheinen, sobald Minecraft unter „Texturen“ geladen ist.'] : []),
     ];
     if (notes.length) alert(`„${node.name}“ wurde importiert (${size.join(' × ')} Blöcke). Hinweise:\n\n${notes.join('\n\n')}`);
   } catch (e) {

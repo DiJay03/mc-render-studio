@@ -4,7 +4,7 @@ import { readZip, unzip, type ZipEntry } from './zip';
 export interface Pack {
   description: string;
   textures: Map<string, ZipEntry>;
-  /** Blockstates und Modelle aller Namensräume, z. B. „minecraft/models/block/stone.json“. */
+  /** Blockstates, Modelle, Item-Beschreibungen, Schriften und Rüstungen aller Namensräume, z. B. „minecraft/models/block/stone.json“. */
   files: Map<string, ZipEntry>;
   /** Hat die Textur eine Beschreibung ihrer Animation? Dann zählt nur das erste Bild. */
   animated: Set<string>;
@@ -43,7 +43,7 @@ export async function openPack(bytes: Uint8Array): Promise<Pack> {
     for (const n of names) {
       if (!n.startsWith(assets)) continue;
       if (!n.startsWith(base)) {
-        const [, space, kind, rest] = n.slice(assets.length).match(/^([^/]+)\/(blockstates|models|textures)\/(.+)$/) ?? [];
+        const [, space, kind, rest] = n.slice(assets.length).match(/^([^/]+)\/(blockstates|models|textures|items|equipment|font|lang)\/(.+)$/) ?? [];
         if (kind === 'textures') { if (rest.endsWith('.png')) textures.set(`${space}:${rest.slice(0, -4)}`, files.get(n)!); else if (rest.endsWith('.png.mcmeta')) animated.add(`${space}:${rest.slice(0, -11)}`); }
         else if (kind && rest.endsWith('.json')) data.set(n.slice(assets.length), files.get(n)!);
         continue;

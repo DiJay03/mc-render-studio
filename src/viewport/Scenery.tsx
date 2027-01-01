@@ -1,10 +1,12 @@
 import { useEffect, useMemo } from 'react';
-import { DoubleSide, Object3D, type BufferGeometry } from 'three';
-import { blockDef, buildAtlas, buildBlocks, cellBox, materialOf, NO_GAME } from '../core/blocks';
+import { DoubleSide, Mesh, Object3D, type BufferGeometry } from 'three';
+import { blockDef, buildAtlas, buildBlocks, cellBox, materialOf, NO_GAME, type Cells, type GameImages } from '../core/blocks';
 import { buildEffect, effectOf, effectSprites, isSolid } from '../core/effects';
 import { buildShaft } from '../core/shaft';
-import { useGameImages } from '../ui/game';
+import { buildPanels } from '../core/panels';
+import { blockPanelsAt, useDecor, useGameImages, type Decor } from '../ui/game';
 import { useBlockImages, useFrames } from '../ui/packs';
+import type { Drawn } from '../core/things';
 import type { SceneNode, Vec3 } from '../core/nodes';
 import type { PixelImage } from '../core/pixels';
 import { buildClouds, buildMoon, buildPlants, buildWater } from '../core/scenery';
@@ -16,6 +18,7 @@ import { col, flag, noRaycast, num, Outline, Pixels, Sprites, UNLIT, useEdging }
 
 type Props = { node: SceneNode; selected: boolean };
 const FLAT = { LOOK_FLAT: '' }, PLAIN = { LOOK_PLAIN: '' }, SKY_BODY = { ...UNLIT, LOOK_SKY: '' }, SKY_CLOUD = { ...FLAT, LOOK_SKY: '' };
+const BOARD = { ...FLAT, LOOK_BOARD: '' };
 const BUILD_ON = { buildOn: true };
 const useProps = (node: SceneNode, keys: string[], build: () => BufferGeometry, more: unknown[] = []) => useMemo(build, [...keys.map((k) => node.props[k]), ...more]);
 
@@ -34,6 +37,7 @@ export function Blocks({ node, selected }: Props) {
   useEffect(() => () => atlas.texture.dispose(), [atlas]);
   const geometry = useMemo(() => buildBlocks(cells, atlas, variation), [cells, atlas, variation]);
   useEffect(() => () => geometry.dispose(), [geometry]);
+  const decor = useDecor(node.props.pack as string, node.props.biome as string, cells, node.things, real, flag(node, 'entities'));
   const edging = useEdging(node.id);
   const box = cellBox(cells);
   if (!box) return selected ? <Outline min={[0, 0, 0]} max={[1, 1, 1]} /> : null;
@@ -52,8 +56,27 @@ export function Blocks({ node, selected }: Props) {
         {[0, 2, 3].map((i) => <lookMaterial key={i} attach={`material-${i}`} visible={false} />)}
         <lookMaterial attach="material-1" {...shared} transparent alphaTest={0.02} />
       </mesh>}
+      <Extras node={node} cells={cells} real={real} decor={decor} />
       {selected && !building && <Outline min={box.min} max={box.max} />}
     </>
+  );
+}
+/** Was nicht ins Raster der Blöcke passt: Truhen, Schrift, Rahmen, Displays. */
+function Extras({ node, cells, real, decor }: { node: SceneNode; cells: Cells; real: GameImages; decor: Decor }) {
+  const fixed = useMemo(() => blockPanelsAt(cells, real, decor), [cells, real, decor]);
+  const sets = useMemo(() => [{ on: true, list: [{ panels: fixed }] }, { on: false, list: decor.loose.filter((d) => !d.face) }, { on: false, list: decor.loose.filter((d) => d.face) }], [fixed, decor]);
+  return <>{sets.map(({ on, list }, i) => list.some((d) => d.panels.length) && <PanelMesh key={i} node={node} list={list} buildOn={on} board={i === 2} />)}</>;
+}
+function PanelMesh({ node, list, buildOn, board }: { node: SceneNode; list: Drawn[]; buildOn: boolean; board: boolean }) {
+  const { geometry, texture } = useMemo(() => buildPanels(list), [list]);
+  useEffect(() => () => { geometry.dispose(); texture.dispose(); }, [geometry, texture]);
+  const shared = { vertexColors: true, map: texture, defines: board ? BOARD : FLAT, ...useEdging(node.id) };
+  return (
+    <mesh userData={buildOn ? BUILD_ON : undefined} raycast={board ? noRaycast : Mesh.prototype.raycast} frustumCulled={!board} geometry={geometry} layers={CONTENT} onBeforeRender={passShape} castShadow={!board && flag(node, 'castShadow')} receiveShadow={flag(node, 'receiveShadow')}>
+      <lookMaterial attach="material-0" {...shared} alphaTest={0.1} />
+      <lookMaterial attach="material-1" {...shared} transparent depthWrite={false} alphaTest={0.02} />
+      <lookMaterial attach="material-2" {...shared} alphaTest={0.1} glow={num(node, 'glow')} />
+    </mesh>
   );
 }
 

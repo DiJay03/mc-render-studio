@@ -1,6 +1,7 @@
 import { DIRECTIONS } from './bbmodel';
 import { blockDef, cellAt, cellKey, isShape, materialOf, MAX_CELLS, type Cells } from './blocks';
 import { isOrigin } from './packBlocks';
+import { readThings, skinAsset, skinsOf } from './things';
 import { pivotOf } from './character';
 import { splitLeather } from './armor';
 import type { Asset, Doc } from './doc';
@@ -18,7 +19,7 @@ const VERSION = 15;
 /** Nicht mehr benutzte Bilder bleiben fürs Undo im Speicher, landen aber nicht in der Datei. */
 export function serialize(doc: Doc): string {
   const used = new Set([doc.world.image, doc.world.sky, ...Object.values(doc.nodes).flatMap((n) => [
-    ...Object.values(n.props), ...Object.values(n.cube?.faces ?? {}).map((f) => f.asset), ...new Set(Object.values(n.cells ?? {}).map(materialOf)),
+    ...Object.values(n.props), ...(n.things ? skinsOf(n.things).map(skinAsset) : []), ...Object.values(n.cube?.faces ?? {}).map((f) => f.asset), ...new Set(Object.values(n.cells ?? {}).map(materialOf)),
   ])]);
   const assets = Object.fromEntries(Object.entries(doc.assets).filter(([id]) => used.has(id)));
   const nodes = Object.fromEntries(Object.entries(doc.nodes).map(([id, n]) => [id, n.cells ? { ...n, cells: packCells(n.cells) } : n]));
@@ -57,7 +58,7 @@ function readProp(f: Field, v: unknown, assets: Record<string, Asset>): PropValu
 
 function readAssets(v: unknown): Record<string, Asset> {
   return Object.fromEntries(Object.entries(isObj(v) ? v : {}).flatMap(([id, a]) =>
-    isObj(a) && typeof a.data === 'string' && /^data:image\/(png|jpeg|webp|vnd\.radiance);base64,/.test(a.data) ? [[id, { name: str(a.name, 'Bild'), data: a.data, kind: (['texture', 'backdrop', 'glow', 'item', 'block', 'plant', 'sprite'] as const).find((k) => k === a.kind) ?? 'skin' as const }]] : []));
+    isObj(a) && typeof a.data === 'string' && /^data:image\/(png|jpeg|webp|vnd\.radiance);base64,/.test(a.data) ? [[id, { name: str(a.name, 'Bild'), data: a.data, kind: (['texture', 'backdrop', 'glow', 'item', 'block', 'plant', 'sprite', 'head'] as const).find((k) => k === a.kind) ?? 'skin' as const }]] : []));
 }
 
 function readCube(v: unknown, assets: Record<string, Asset>): CubeData {
@@ -126,7 +127,7 @@ export function parseProject(text: string): Doc {
       rotation: vec(raw.rotation, [0, 0, 0]),
       scale: safeScale(vec(raw.scale, [1, 1, 1])),
       props: Object.fromEntries(def.fields.map((f) => [f.key, readProp(f, props[f.key], assets)])),
-      ...(type === 'blocks' && { cells: readCells(raw.cells, assets) }),
+      ...(type === 'blocks' && { cells: readCells(raw.cells, assets), ...(Array.isArray(raw.things) && raw.things.length && { things: readThings(raw.things) }) }),
       ...(type === 'cube' && { cube: readCube(raw.cube, assets) }),
     };
     nodes[id].children = (Array.isArray(raw.children) ? raw.children : []).map((c) => visit(c, id));

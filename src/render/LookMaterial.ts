@@ -60,6 +60,9 @@ export class LookMaterial extends MeshLambertMaterial {
           #ifdef LOOK_SPRITE
             attribute vec2 corner;
           #endif
+          #ifdef LOOK_BOARD
+            attribute vec3 offset; attribute vec2 facing;
+          #endif
           #ifdef LOOK_GLOWMAP
             attribute vec3 glow; varying vec3 vGlow;
           #endif
@@ -70,6 +73,16 @@ export class LookMaterial extends MeshLambertMaterial {
           #ifdef LOOK_SPRITE
             // Zeigt immer zur Kamera. Beleuchtet wird es, als läge es halb auf dem Boden, dann sieht es aus jeder Richtung gleich aus.
             mvPosition.xy += corner * length(modelMatrix[1].xyz);
+            gl_Position = projectionMatrix * mvPosition;
+            vNormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz + vec3(0.0, 0.0, 0.6));
+          #endif
+          #ifdef LOOK_BOARD
+            // Displays aus dem Spiel: drehen sich ganz (1), nur um die Hochachse (2) oder nur nach oben und unten (3) zur Kamera.
+            vec3 toEye = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]), alongX = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+            vec3 boardX = facing.x < 2.5 ? alongX : normalize((modelMatrix * vec4(cos(facing.y), 0.0, sin(facing.y), 0.0)).xyz);
+            vec3 boardZ = facing.x < 1.5 ? toEye : facing.x < 2.5 ? normalize(vec3(alongX.z * -1.0, 0.0, alongX.x)) : normalize(cross(boardX, vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1])));
+            vec3 boardY = cross(boardZ, boardX);
+            mvPosition.xyz += mat3(viewMatrix) * (boardX * offset.x + boardY * offset.y + boardZ * offset.z) * length(modelMatrix[1].xyz);
             gl_Position = projectionMatrix * mvPosition;
             vNormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz + vec3(0.0, 0.0, 0.6));
           #endif`)

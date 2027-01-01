@@ -12,7 +12,7 @@ import { plantBox } from './scenery';
 import { STAGE } from './stageGeometry';
 import { composeMatrix, decomposeMatrix, tidyVec, type Transform } from './math';
 
-export interface Asset { name: string; data: string; kind: 'skin' | 'texture' | 'backdrop' | 'glow' | 'item' | 'block' | 'plant' | 'sprite' }
+export interface Asset { name: string; data: string; kind: 'skin' | 'texture' | 'backdrop' | 'glow' | 'item' | 'block' | 'plant' | 'sprite' | 'head' }
 
 /** Das komplette Projekt. Wird nie verändert, sondern immer ersetzt: Undo merkt sich nur alte Stände. */
 export interface Doc {

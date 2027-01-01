@@ -24,7 +24,7 @@ export function BuildPanel({ node, locked }: { node: SceneNode; locked: boolean 
   const file = useRef<HTMLInputElement>(null);
   const { apply, set } = useStore.getState();
   const change = (patch: Partial<typeof build>) => set({ build: { ...build, ...patch } });
-  const fill = (cells: Cells) => apply((d) => updateNode(d, node.id, { cells }));
+  const fill = (cells: Cells) => apply((d) => updateNode(d, node.id, { cells, things: undefined }));
   // Blöcke mit eigenem Namen im Spiel, die schon benutzt werden, stehen ebenfalls in der Palette.
   const extra = useMemo(() => {
     const seen = new Map<string, string>();
