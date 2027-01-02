@@ -1,7 +1,9 @@
 import { alphaAt, blankImage, buildPixels, mix, rgb, type PixelImage } from './pixels';
 import type { PropValue } from './nodes';
 
-export type Hold = 'tool' | 'straight';
+export type Hold = 'tool' | 'straight' | 'bow' | 'crossbow';
+/** Bogen und Armbrust fasst man in der Mitte an, das steht nicht im Bild. */
+export const holdFor = (name: string, image: PixelImage): Hold => (/(^|[/_])crossbow$/.test(name) ? 'crossbow' : /(^|[/_])bow$/.test(name) ? 'bow' : guessHold(image));
 export const MAX_ITEM = 128;
 
 const WOOD = ['#8a5a2e', '#a87440', '#5f3c1d'];
@@ -118,6 +120,9 @@ export function guessHold(image: PixelImage): Hold {
 
 /** Wo die Hand zugreift, in Pixeln von links unten. */
 export function gripOf(image: PixelImage, hold: Hold): [number, number] {
+  // Fester Punkt, damit Bogen und Armbrust beim Spannen ruhig in der Hand bleiben.
+  if (hold === 'bow') return [image.width * 0.235, image.height * 0.765];
+  if (hold === 'crossbow') return [image.width * 0.66, image.height * 0.34];
   const p = visible(image);
   if (!p.length) return [image.width / 2, image.height / 2];
   const along = ([x, y]: [number, number]) => (hold === 'tool' ? x + y : y);

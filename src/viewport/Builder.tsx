@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useThree } from '@react-three/fiber';
 import { Matrix4, Mesh, Plane, Raycaster, Vector2, Vector3, type Intersection } from 'three';
-import { applyStroke, BLOCKS, strokeCells, type BuildMode } from '../core/blocks';
+import { applyStroke, BLOCKS, cellKey, strokeCells, type BuildMode } from '../core/blocks';
+import { setCrack } from '../core/cracks';
 import { isLocked, updateNode, worldMatrix } from '../core/doc';
 import type { Vec3 } from '../core/nodes';
 import { useStore } from '../core/store';
@@ -74,7 +75,9 @@ export function Builder() {
       const s = strokeAt(e);
       if (s) useStore.getState().apply((d) => {
         const cells = applyStroke(d.nodes[id].cells!, s.mode, s.stroke);
-        return cells === d.nodes[id].cells ? d : updateNode(d, id, { cells });
+        // Ein neuer Block an derselben Stelle ist wieder heil.
+        const cracks = s.stroke.reduce((c, [at]) => (c?.[cellKey(at)] === undefined ? c : setCrack(c, cellKey(at), null)), d.nodes[id].cracks);
+        return cells === d.nodes[id].cells ? d : updateNode(d, id, { cells, cracks });
       });
     };
     const leave = () => { cancelAnimationFrame(frame); setAim(null); };

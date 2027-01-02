@@ -12,7 +12,16 @@ import { plantBox } from './scenery';
 import { STAGE } from './stageGeometry';
 import { composeMatrix, decomposeMatrix, tidyVec, type Transform } from './math';
 
-export interface Asset { name: string; data: string; kind: 'skin' | 'texture' | 'backdrop' | 'glow' | 'item' | 'block' | 'plant' | 'sprite' | 'head' }
+export interface Asset { name: string; data: string; kind: 'skin' | 'texture' | 'backdrop' | 'glow' | 'item' | 'block' | 'plant' | 'sprite' | 'head'; /** Woher ein Bild aus einem Texturepack stammt, damit es sich austauschen lässt */ from?: ImageSource }
+/** `entry` = Eintrag der Auswahl, `state` = Zustand des Items ('' = gewöhnlich), `pack` = Texturepack oder NO_PACK für die Bilder des Spiels. */
+export interface ImageSource { entry: string; state: string; pack: string }
+
+const sameSource = (a?: ImageSource, b?: ImageSource) => a?.entry === b?.entry && a?.state === b?.state && a?.pack === b?.pack;
+/** Legt ein Bild im Projekt ab. Gibt es dasselbe schon, wird es mitbenutzt. */
+export function withImage(doc: Doc, asset: Asset): [Doc, string] {
+  const id = Object.keys(doc.assets).find((a) => doc.assets[a].data === asset.data && doc.assets[a].kind === asset.kind && sameSource(doc.assets[a].from, asset.from)) ?? newId();
+  return [doc.assets[id] ? doc : { ...doc, assets: { ...doc.assets, [id]: asset } }, id];
+}
 
 /** Das komplette Projekt. Wird nie verändert, sondern immer ersetzt: Undo merkt sich nur alte Stände. */
 export interface Doc {

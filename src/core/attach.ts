@@ -20,6 +20,12 @@ const TOOL_IN_HAND = degFromQuat(new Quaternion().setFromRotationMatrix(
   new Matrix4().makeBasis(new Vector3(0, 1, 1).normalize(), new Vector3(0, -1, 1).normalize(), new Vector3(1, 0, 0)),
 ));
 
+/** Eine Armbrust zeigt in dieselbe Richtung, liegt aber waagerecht. */
+const CROSSBOW_IN_HAND = degFromQuat(new Quaternion().setFromRotationMatrix(
+  new Matrix4().makeBasis(new Vector3(-1, 1, 0).normalize(), new Vector3(-1, -1, 0).normalize(), new Vector3(0, 0, 1)),
+));
+const turnFor = (hold: unknown): Vec3 | null => (hold === 'tool' || hold === 'bow' ? TOOL_IN_HAND : hold === 'crossbow' ? CROSSBOW_IN_HAND : null);
+
 export function attachTo(doc: Doc, id: string, characterId: string, slot: Slot): Doc {
   const part = SLOTS[slot].part;
   const bone = bonesOf(doc, characterId)[part];
@@ -29,9 +35,10 @@ export function attachTo(doc: Doc, id: string, characterId: string, slot: Slot):
   const { min, size } = partBox(part, doc.nodes[characterId].props.model === 'slim');
   const at = { handR: [0.5, 0.12, 0.5], handL: [0.5, 0.12, 0.5], head: [0.5, 1, 0.5], back: [0.5, 0.5, 0] }[slot];
   const { type, props } = doc.nodes[id];
-  if (type === 'item' && props.hold === 'tool' && slot !== 'head') {
+  const turn = type === 'item' ? turnFor(props.hold) : null;
+  if (turn && slot !== 'head') {
     // Etwas höher in der Faust, sonst schaut der Stiel unten heraus.
-    if (slot !== 'back') return updateNode(moved, id, { position: min.map((m, i) => (m + size[i] * [0.5, 0.17, 0.5][i]) / 16) as Vec3, rotation: TOOL_IN_HAND });
+    if (slot !== 'back') return updateNode(moved, id, { position: min.map((m, i) => (m + size[i] * [0.5, 0.17, 0.5][i]) / 16) as Vec3, rotation: turn });
     // Auf dem Rücken: Griff über der rechten Schulter, Spitze nach links unten.
     return updateNode(moved, id, { position: [-0.22, 0.72, -(2.5 + (props.thickness as number) / 2) / 16], rotation: [180, 0, 0] });
   }
@@ -59,7 +66,7 @@ function giveToMob(doc: Doc, id: string, target: string): Doc {
   const box = boundsOf(doc, on.children.filter((c) => doc.nodes[c].type === 'cube'), worldMatrix(doc, on.id).invert()), arm = /arm$/.test(on.rig!.key), moved = moveNodes(doc, [id], on.id);
   if (!box || moved.nodes[id].parent !== on.id) return doc;
   const at = (i: number, k: number) => box.min.getComponent(i) + (box.max.getComponent(i) - box.min.getComponent(i)) * k;
-  return updateNode(moved, id, { position: (arm ? [at(0, 0.5), at(1, 0.17), at(2, 0.5)] : [at(0, 0.5), at(1, 0.15), at(2, 1)]) as Vec3, rotation: arm && doc.nodes[id].props.hold === 'tool' ? TOOL_IN_HAND : arm ? [90, 0, 0] : [0, 0, 0], scale: [1, 1, 1] });
+  return updateNode(moved, id, { position: (arm ? [at(0, 0.5), at(1, 0.17), at(2, 0.5)] : [at(0, 0.5), at(1, 0.15), at(2, 1)]) as Vec3, rotation: arm && turnFor(doc.nodes[id].props.hold) ? turnFor(doc.nodes[id].props.hold)! : arm ? [90, 0, 0] : [0, 0, 0], scale: [1, 1, 1] });
 }
 
 /** Neues Item: Gehört `target` zu einer Figur, kommt es in deren Hand, am liebsten in eine freie. */

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { galleryOf, matches, SHELVES, type GalleryEntry, type Shelf } from '../core/gallery';
 import type { PixelImage } from '../core/pixels';
+import { useGame } from './game';
 import { Icon } from './icons';
 import { joinImages, pickPack, toDataUrl, usePack, usePacks, type OpenPack } from './packs';
 
@@ -62,7 +63,9 @@ export function GalleryDialog() {
   );
 }
 function Shelves({ request, close }: { request: Request; close: () => void }) {
-  const { list, active } = usePacks();
+  const { list: own, active } = usePacks(), game = useGame((s) => s.game);
+  // Die eigene Minecraft-Datei ist ebenfalls eine Quelle, auch ganz ohne Texturepack.
+  const list = useMemo(() => [...own, ...(game ? [{ id: 'game', ref: game.ref, name: 'Minecraft (Original)' }] : [])], [own, game]);
   const [ref, setRef] = useState(active || list[0]?.ref || ''), [shelf, setShelf] = useState(request.shelf), [query, setQuery] = useState('');
   const current = list.some((e) => e.ref === ref) ? ref : active || list[0]?.ref || '';
   const pack = usePack(current);
@@ -79,7 +82,7 @@ function Shelves({ request, close }: { request: Request; close: () => void }) {
       {!list.length ? (
         <div className="empty">
           <p>Noch kein Texturepack geladen.</p>
-          <p className="muted">Lade ein Pack für die Java Edition als ZIP-Datei. Danach findest du hier alle Items, Pflanzen, Blöcke und Partikel daraus.</p>
+          <p className="muted">Lade ein Pack für die Java Edition als ZIP-Datei oder unter „Texturen“ deine Minecraft-Datei. Danach findest du hier alle Items, Pflanzen, Blöcke und Partikel daraus.</p>
           <button className="primary" onClick={pickPack}>Texturepack hochladen</button>
         </div>
       ) : (

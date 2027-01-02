@@ -4,6 +4,7 @@ import { isPackRef } from './pack';
 import { isOrigin } from './packBlocks';
 import { checkBiomes } from './biomes';
 import { readThings, skinAsset, skinsOf } from './things';
+import { readCracks } from './cracks';
 import { pivotOf } from './character';
 import { splitLeather } from './armor';
 import type { Asset, Doc } from './doc';
@@ -60,8 +61,11 @@ function readProp(f: Field, v: unknown, assets: Record<string, Asset>): PropValu
 
 function readAssets(v: unknown): Record<string, Asset> {
   return Object.fromEntries(Object.entries(isObj(v) ? v : {}).flatMap(([id, a]) =>
-    isObj(a) && typeof a.data === 'string' && /^data:image\/(png|jpeg|webp|vnd\.radiance);base64,/.test(a.data) ? [[id, { name: str(a.name, 'Bild'), data: a.data, kind: (['texture', 'backdrop', 'glow', 'item', 'block', 'plant', 'sprite', 'head'] as const).find((k) => k === a.kind) ?? 'skin' as const }]] : []));
+    isObj(a) && typeof a.data === 'string' && /^data:image\/(png|jpeg|webp|vnd\.radiance);base64,/.test(a.data) ? [[id, { name: str(a.name, 'Bild'), data: a.data, kind: (['texture', 'backdrop', 'glow', 'item', 'block', 'plant', 'sprite', 'head'] as const).find((k) => k === a.kind) ?? 'skin' as const, ...readFrom(a.from) }]] : []));
 }
+
+/** Ohne brauchbare Herkunft bleibt es ein gewöhnliches Bild. */
+const readFrom = (v: unknown): Pick<Asset, 'from'> => (isObj(v) && typeof v.entry === 'string' && /^[a-z]+\/[\w.\/+-]{1,120}$/.test(v.entry) && isPackRef(v.pack) ? { from: { entry: v.entry, pack: v.pack, state: typeof v.state === 'string' ? v.state.slice(0, 300) : '' } } : {});
 
 function readCube(v: unknown, assets: Record<string, Asset>): CubeData {
   const bad = () => new Error('Ein Modell in der Projektdatei ist beschädigt.');
@@ -137,7 +141,7 @@ export function parseProject(text: string): Doc {
       rotation: vec(raw.rotation, [0, 0, 0]),
       scale: safeScale(vec(raw.scale, [1, 1, 1])),
       props: Object.fromEntries(def.fields.map((f) => [f.key, readProp(f, props[f.key], assets)])),
-      ...(type === 'blocks' && { cells: readCells(raw.cells, assets), ...(Array.isArray(raw.things) && raw.things.length && { things: readThings(raw.things) }), ...(raw.biomes !== undefined && { biomes: checkBiomes(raw.biomes) ?? undefined }) }),
+      ...(type === 'blocks' && { cells: readCells(raw.cells, assets), ...(Array.isArray(raw.things) && raw.things.length && { things: readThings(raw.things) }), ...(raw.cracks !== undefined && { cracks: readCracks(raw.cracks, readCells(raw.cells, assets)) }), ...(raw.biomes !== undefined && { biomes: checkBiomes(raw.biomes) ?? undefined }) }),
       ...(type === 'cube' && { cube: readCube(raw.cube, assets) }),
       ...(type === 'model' && readMob(raw.mob)), ...((type === 'cube' || type === 'group') && readRig(raw.rig)),
     };

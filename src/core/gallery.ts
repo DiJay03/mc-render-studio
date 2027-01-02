@@ -1,3 +1,4 @@
+import { statesOf, stemOf } from './itemStates';
 import type { Tint } from './packBlocks';
 
 /** Auswahl aus einem Texturepack: ein Eintrag je Gegenstand, Pflanze, Block oder Partikel. */
@@ -25,7 +26,7 @@ const NOT_PLANT = /(block|_log|crimson_stem|warped_stem|potted|_inside|item|_pot
 const HANGS = /^(weeping_vines|cave_vines|vine|hanging_roots|spore_blossom|pale_hanging_moss)/;
 /** Spitze und Körper, die zusammen eine beliebig lange Pflanze ergeben. */
 const LONG: Record<string, [string, string]> = { twisting_vines: ['twisting_vines', 'twisting_vines_plant'], weeping_vines: ['weeping_vines_plant', 'weeping_vines'], cave_vines: ['cave_vines_plant', 'cave_vines'], cave_vines_lit: ['cave_vines_plant_lit', 'cave_vines_lit'], kelp: ['kelp', 'kelp_plant'], pale_hanging_moss: ['pale_hanging_moss', 'pale_hanging_moss_tip'] };
-const SKIP_ITEM = /(_overlay$|_\d\d$|^empty_(armor|slot)|_pulling_\d$|spawn_egg_|_markings$|^broken_)/;
+const SKIP_ITEM = /(_overlay$|_\d\d$|^empty_(armor|slot)|_pulling_\d$|spawn_egg_|_markings$|^broken_|^spyglass_model$|_open_(back|front)$)/;
 const tintFor = (n: string): Tint | undefined => (/^(short_grass|grass|tall_grass|fern|large_fern|bush|sugar_cane)/.test(n) ? 'grass' : /^vine$/.test(n) ? 'leaves' : /^lily_pad$/.test(n) ? '#208030' : /^(attached_)?(melon|pumpkin)_stem$/.test(n) ? '#6fae2c' : undefined);
 
 /** Der Block, zu dem ein Seiten- oder Wachstumsbild gehört. */
@@ -41,7 +42,11 @@ export function galleryOf(textures: Iterable<string>): GalleryEntry[] {
   for (const t of all) {
     const [folder, n, deeper] = t.split('/');
     if (deeper) continue;
-    if (folder === 'item') { if (!SKIP_ITEM.test(n)) add('item', n, [t]); }
+    if (folder === 'item') {
+      // Gespannte Bögen, Uhrstellungen und Ähnliches sind Zustände eines Gegenstands und stehen nicht einzeln in der Auswahl.
+      const stem = stemOf(n), states = stem === n ? [] : statesOf(stem, (x) => all.has(x));
+      if (states.some((s) => s.textures.includes(t))) { if (states[0].textures[0] === t) add('item', stem, [t]); } else if (!SKIP_ITEM.test(n)) add('item', n, [t]);
+    }
     else if (folder === 'particle') {
       const [, base, number] = n.match(/^(.*?)_?(\d+)$/) ?? [null, n, '0'];
       if (/^sga_/.test(n)) (groups.get('enchanting') ?? groups.set('enchanting', []).get('enchanting')!).push([n.charCodeAt(4), t]);

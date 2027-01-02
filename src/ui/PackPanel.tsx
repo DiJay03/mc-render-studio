@@ -1,10 +1,10 @@
 import { NO_PACK } from '../core/pack';
 import { useStore } from '../core/store';
-import { activatePack, applyPackToAll, pickPack, removePack, setStandardPack, useMissingPacks, usePacks } from './packs';
+import { activatePack, pickPack, removePack, setStandardPack, useMissingPacks, usePacks } from './packs';
 import { useEffect } from 'react';
 import { Row } from './FieldRow';
 import { canSearch, loadInstalled, pickGame, searchGame, useGame } from './game';
-import { packForMobs } from './mobs';
+import { packForAll, usesPacks } from './sources';
 import { Section } from './Section';
 import { Icon } from './icons';
 
@@ -32,7 +32,7 @@ function GamePanel() {
 /** Hochgeladene Texturepacks verwalten. */
 export function PackPanel() {
   const { list, active, standard, busy, ready } = usePacks(), missing = useMissingPacks();
-  const builds = useStore((s) => Object.values(s.doc.nodes).filter((n) => n.type === 'blocks' || n.mob).length);
+  const builds = useStore((s) => Object.values(s.doc.nodes).filter(usesPacks).length);
   return (
     <>
       <header className="panel-head"><h2>Texturepacks</h2><span className="muted">{list.length ? `${list.length} geladen` : 'Java Edition'}</span></header>
@@ -54,11 +54,11 @@ export function PackPanel() {
       {list.length > 0 && <p className="note">{standard ? 'Das Pack mit dem Stern ist dein Standard: Es ist nach jedem Start aktiv und gilt überall, wo du kein anderes wählst. Fehlt einem anderen Pack eine Textur, kommt sie aus dem Standard.' : 'Mit dem Stern legst du ein Pack als Standard fest. Es ist dann immer geladen, in jedem Projekt und nach jedem Neustart.'}</p>}
       <GamePanel />
       {list.length > 0 && (
-        <Section title="Bauten und Tiere im Projekt">
-          <p className="note">Neue Schematics und Tiere nehmen das aktive Pack. Für einzelne kannst du es unter „Objekt“ ändern.</p>
+        <Section title="Alles im Projekt">
+          <p className="note">Gilt für Bauten, Items, Pflanzen, Partikel, Rüstung und Tiere. Eigene PNG-Bilder bleiben. Für ein einzelnes Objekt änderst du das Pack unter „Objekt“, wenn du es anklickst.</p>
           <div className="actions">
-            <button disabled={!active || !builds} onClick={() => { applyPackToAll(active); packForMobs(active); }}>Aktives Pack auf alles</button>
-            <button disabled={!builds} onClick={() => { const none = standard ? NO_PACK : ''; applyPackToAll(none); packForMobs(none); }}>Ohne Pack</button>
+            <button disabled={!active || !builds} onClick={() => void packForAll(active)}>Aktives Pack auf alles</button>
+            <button disabled={!builds} onClick={() => void packForAll(standard ? NO_PACK : '')}>Ohne Pack</button>
           </div>
         </Section>
       )}

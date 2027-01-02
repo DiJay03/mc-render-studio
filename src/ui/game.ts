@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { cellAt, NO_GAME, originOfCell, type Cells, type FluidImages, type GameImages, type GameQuad } from '../core/blocks';
+import { CRACK_STEPS } from '../core/cracks';
 import { MobModels } from '../core/mobModels';
 import { ModelBook, type Source } from '../core/models';
 import { openPack } from '../core/pack';
@@ -244,6 +245,23 @@ export function blockPanelsAt(cells: Cells, real: GameImages, decor: Decor): Pan
 export async function mobEnv(ref: string): Promise<Env | null> {
   const { game } = useGame.getState();
   return game?.pack.code ? stackOf(game, await loadPackList(ref)).env('plains') : null;
+}
+/** Eigenschaften eines Blocks mit allen Werten, die sein Aussehen ändern. */
+export async function blockOptions(ref: string, id: string): Promise<Record<string, string[]>> {
+  const { game } = useGame.getState();
+  return game ? stackOf(game, await loadPackList(ref)).book.options(id.replace('/', ':')) : {};
+}
+const NO_CRACKS: (PixelImage | null)[] = [];
+/** Rissbilder aller Stufen; ohne Pack und ohne Minecraft gelten eigene. */
+export function useCrackImages(on: boolean, ref: string): (PixelImage | null)[] {
+  const game = useGame((s) => s.game), packs = usePackList(ref), [state, set] = useState(NO_CRACKS);
+  useEffect(() => {
+    if (!on || !packs) return;
+    let alive = true;
+    void Promise.all(Array.from({ length: CRACK_STEPS }, async (_, i) => (await [...packs, ...(game ? [game] : [])].find((p) => p.has(`block/destroy_stage_${i}`))?.image(`block/destroy_stage_${i}`)) ?? null)).then((list) => { if (alive) { set(list); contentChanged(); } });
+    return () => { alive = false; };
+  }, [on, packs, game]);
+  return state;
 }
 /** Welche dieser Blöcke auch das Spiel nicht kennt. */
 export async function unknownToGame(names: string[]): Promise<string[]> {

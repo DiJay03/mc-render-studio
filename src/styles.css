@@ -348,3 +348,7 @@ input[type="range"]:hover:not(:disabled)::-webkit-slider-thumb { background: #ff
 .world-span { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
 .world-span .muted { grid-column: 1 / -1; }
 .world-size { padding: 6px 0; }
+
+.with-source { width: 100%; }
+.image-source .row { padding: 0; grid-template-columns: 88px minmax(0, 1fr); }
+.states { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 0 6px; }

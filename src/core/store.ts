@@ -4,6 +4,7 @@ import {
   defaultDoc, duplicateNodes, groupNodes, insertNode, isLocked, removeNodes, uniqueName, updateNode, type Doc,
 } from './doc';
 import { renderCameraId } from './camera';
+import { setCrack } from './cracks';
 import { applyGizmo } from './transform';
 import type { World } from './world';
 import { placeItem } from './attach';
@@ -41,6 +42,8 @@ interface State {
   showInset: boolean;
   /** Größe des kleinen Kamerabilds, 1 = normal. */
   insetScale: number;
+  /** Der angeklickte Block eines Baus. Gilt nur, solange der Bau ausgewählt ist. */
+  cell: { node: string; key: string } | null;
   /** Senkrechter Blickwinkel der freien Ansicht in Grad. */
   viewFov: number;
   /** Das Kamerabild steht in einem eigenen Fenster. */
@@ -71,7 +74,7 @@ interface State {
   markSaved: (doc: Doc) => void;
   select: (ids: string[]) => void;
   toggleSelect: (id: string) => void;
-  set: (patch: Partial<Pick<State, 'tool' | 'space' | 'snap' | 'snapStep' | 'pivotMode' | 'showHelpers' | 'tab' | 'through' | 'showInset' | 'insetScale' | 'viewFov' | 'cameraWindow' | 'guides' | 'keepGround' | 'pickFocus' | 'building' | 'build' | 'dialog' | 'gpuLost'>>) => void;
+  set: (patch: Partial<Pick<State, 'tool' | 'space' | 'snap' | 'snapStep' | 'pivotMode' | 'showHelpers' | 'tab' | 'through' | 'showInset' | 'insetScale' | 'viewFov' | 'cell' | 'cameraWindow' | 'guides' | 'keepGround' | 'pickFocus' | 'building' | 'build' | 'dialog' | 'gpuLost'>>) => void;
   view: (kind: ViewCommand) => void;
   /** Macht die Kamera zur Render-Kamera und schaut hindurch. */
   lookThrough: (cameraId: string) => void;
@@ -93,6 +96,9 @@ interface State {
 export type Snapshot = Pick<State, 'doc' | 'past' | 'future' | 'savedDoc' | 'selection' | 'through'>;
 export const snapshot = (): Snapshot => { const { doc, past, future, savedDoc, selection, through } = useStore.getState(); return { doc, past, future, savedDoc, selection, through }; };
 
+/** Der einzelne Block, der gerade bearbeitet wird; null, wenn der ganze Bau gemeint ist. */
+export const activeCell = ({ cell, selection, doc, building }: State): string | null => (cell && !building && selection.length === 1 && selection[0] === cell.node && doc.nodes[cell.node]?.cells?.[cell.key] ? cell.key : null);
+
 let lastEdit = { key: '', at: 0 };
 const initial = defaultDoc();
 const alive = (doc: Doc, ids: string[]) => ids.filter((id) => doc.nodes[id]);
@@ -100,7 +106,7 @@ const alive = (doc: Doc, ids: string[]) => ids.filter((id) => doc.nodes[id]);
 export const useStore = create<State>()((set, get) => ({
   doc: initial, past: [], future: [], dragBase: null, savedDoc: initial, selection: [],
   tool: 'translate', space: 'world', snap: false, snapStep: 0.25, pivotMode: false, showHelpers: true, tab: 'object', viewCommand: null,
-  through: false, showInset: true, insetScale: 1, viewFov: VIEW_FOV.default, cameraWindow: false, guides: false, keepGround: true, pickFocus: null, building: null, build: { mode: 'add', brush: 1, block: 'grass' }, dialog: null, gpuLost: false,
+  through: false, showInset: true, insetScale: 1, cell: null, viewFov: VIEW_FOV.default, cameraWindow: false, guides: false, keepGround: true, pickFocus: null, building: null, build: { mode: 'add', brush: 1, block: 'grass' }, dialog: null, gpuLost: false,
 
   apply: (fn, key) => {
     const { doc, past, dragBase } = get();
@@ -182,6 +188,13 @@ export const useStore = create<State>()((set, get) => ({
     if (!characterId) set({ selection: [id] });
   },
   removeSelected: () => {
+    // Ist ein einzelner Block gewählt, geht es um ihn und nicht um den ganzen Bau.
+    const key = activeCell(get());
+    if (key) {
+      const { node } = get().cell!;
+      if (!isLocked(get().doc, node)) get().apply((d) => { const { [key]: _, ...cells } = d.nodes[node].cells!; return updateNode(d, node, { cells, cracks: setCrack(d.nodes[node].cracks, key, null) }); });
+      return set({ cell: null });
+    }
     get().apply((d) => {
       const ids = get().selection.filter((id) => !isLocked(d, id));
       return ids.length ? removeNodes(d, ids) : d;

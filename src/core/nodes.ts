@@ -12,6 +12,7 @@ import { FACE_FIELDS } from './face';
 import { OBJECT_LINES } from './lines';
 import { isPackRef } from './pack';
 import { BIOMES } from './packBlocks';
+import type { Cracks } from './cracks';
 import { BUILTIN_ITEMS } from './items';
 import { DRIFTS, PHASES, PLANTS } from './scenery';
 import { PARTS } from './skin';
@@ -42,6 +43,8 @@ export interface SceneNode {
   cube?: CubeData;
   /** Nur bei type 'blocks'. */
   cells?: Cells;
+  /** Nur bei type 'blocks': Risse vom Abbauen */
+  cracks?: Cracks;
   /** Nur bei type 'blocks': Schilder, Banner, Item-Rahmen, Displays … */
   things?: Thing[];
   /** Nur bei Blöcken aus Maps, die ihre Biome mitbringen */
@@ -155,7 +158,7 @@ export const NODE_DEFS: Record<NodeType, NodeDef> = {
       // Wird zusammen mit dem Bild ausgewählt, deshalb ohne eigenes Feld.
       { key: 'template', label: 'Vorlage', kind: 'choice', default: 'sword', showIf: () => false, options: Object.entries(BUILTIN_ITEMS).map(([value, b]) => ({ value, label: b.label })) },
       { ...color('#4fc7cf'), showIf: (p) => !p.image && !!BUILTIN_ITEMS[p.template as string].tinted },
-      { key: 'hold', label: 'Griff', kind: 'choice', default: 'tool', options: [{ value: 'tool', label: 'Schräg (Werkzeug)' }, { value: 'straight', label: 'Gerade (Fackel, Essen)' }] },
+      { key: 'hold', label: 'Griff', kind: 'choice', default: 'tool', options: [{ value: 'tool', label: 'Schräg (Werkzeug)' }, { value: 'straight', label: 'Gerade (Fackel, Essen)' }, { value: 'bow', label: 'Bogen' }, { value: 'crossbow', label: 'Armbrust' }] },
       form('3d'),
       { key: 'thickness', label: 'Dicke', kind: 'number', default: 1, min: 0.1, max: 16, step: 0.05, unit: 'px', showIf: (p) => p.shape !== 'flat' },
       flat, ...surface, glow(), ...glowPixels, ...halo, ...OBJECT_LINES,

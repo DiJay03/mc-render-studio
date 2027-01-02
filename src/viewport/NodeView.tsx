@@ -22,7 +22,8 @@ import { aimOf, cameraPose, depthOf, focusDistance, renderCameraId } from '../co
 import { boundsOf, isInside, jointScale, updateNode, worldMatrix, type Doc } from '../core/doc';
 import { usePixelTexture } from '../ui/textures';
 import { NODE_DEFS, type CubeData, type SceneNode, type Vec3 } from '../core/nodes';
-import { useStore } from '../core/store';
+import { cellKey } from '../core/blocks';
+import { activeCell, useStore } from '../core/store';
 import { CONTENT } from '../render/layers';
 import { passShape } from '../render/LookMaterial';
 import { col, flag, HELPER, noRaycast, num, Outline, Pixels, SELECT, Sprites, UNLIT, useEdging } from './parts';
@@ -65,7 +66,12 @@ export function NodeView({ id, locked = false }: { id: string; locked?: boolean 
     const { select, toggleSelect, doc, selection } = useStore.getState();
     const hit = pick(doc, id, selection[selection.length - 1]);
     if (e.nativeEvent.shiftKey || e.nativeEvent.ctrlKey || e.nativeEvent.metaKey) toggleSelect(hit);
-    else select([hit]);
+    else {
+      // Wie bei Figuren: Der erste Klick wählt den ganzen Bau, der nächste den einzelnen Block.
+      const again = node.type === 'blocks' && selection.length === 1 && selection[0] === id, key = again ? cellUnder(doc, id, e) : null;
+      select([hit]);
+      state.set({ cell: key && activeCell(state) !== key ? { node: id, key } : null });
+    }
   };
 
   return (
@@ -80,6 +86,12 @@ export function NodeView({ id, locked = false }: { id: string; locked?: boolean 
   );
 }
 
+/** Der Block, zu dem die getroffene Fläche gehört. Manche Modelle ragen etwas über ihren Platz hinaus. */
+function cellUnder(doc: Doc, id: string, e: ThreeEvent<MouseEvent>): string | null {
+  const p = e.point.clone().applyMatrix4(worldMatrix(doc, id).invert()), n = e.face?.normal ?? new Vector3();
+  for (const by of [-0.02, 0.02, -0.3]) { const key = cellKey([p.x + n.x * by, p.y + n.y * by, p.z + n.z * by].map(Math.floor)); if (doc.nodes[id].cells?.[key]) return key; }
+  return null;
+}
 /** Der erste Klick trifft die ganze Figur bzw. das ganze Modell, jeder weitere geht eine Ebene tiefer. */
 function pick(doc: Doc, id: string, active: string | undefined): string {
   const node = doc.nodes[id];

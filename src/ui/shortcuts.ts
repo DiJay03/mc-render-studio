@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { isLocked } from '../core/doc';
 import type { Vec3 } from '../core/nodes';
-import { useStore } from '../core/store';
+import { activeCell, useStore } from '../core/store';
 import { stage } from '../render/stage';
 import { stepTab, useTabs } from '../core/tabs';
 import { closeTab, newProject, openProject, saveProject } from './files';
@@ -77,7 +77,7 @@ export function useShortcuts() {
         case 'v': return s.set({ showHelpers: !s.showHelpers });
         case 'f': return s.view('focus');
         case 'delete': case 'backspace': case 'x': return run(s.removeSelected);
-        case 'escape': return s.building ? s.set({ building: null }) : s.pickFocus ? s.set({ pickFocus: null }) : s.select([]);
+        case 'escape': return s.building ? s.set({ building: null }) : s.pickFocus ? s.set({ pickFocus: null }) : activeCell(s) ? s.set({ cell: null }) : s.select([]);
         case 'd': if (e.shiftKey) s.duplicateSelected(); return;
         case 'h': {
           const { selection } = s;

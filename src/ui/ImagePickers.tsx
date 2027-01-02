@@ -7,6 +7,7 @@ import type { PixelImage } from '../core/pixels';
 import { useStore } from '../core/store';
 import { chooseFromPack, matchEffect, pickImage } from './fromPack';
 import { useItemImage } from './items';
+import { SourceRows } from './sources';
 import { pickPack, useFrames, usePacks } from './packs';
 
 export function PixelPreview({ image }: { image: PixelImage | null | undefined }) {
@@ -28,6 +29,7 @@ export function ImageChoice({ node, disabled }: { node: SceneNode; disabled: boo
   const image = plant ? whole : (frames ?? spriteFrames(sprite, node.props.color as string, node.props.color2 as string))[0];
   const clear = () => useStore.getState().patchNode(node.id, { props: { ...node.props, image: '', tint: false } });
   return (
+    <div className="with-source">
     <div className="skin">
       <PixelPreview image={image} />
       <div>
@@ -39,6 +41,8 @@ export function ImageChoice({ node, disabled }: { node: SceneNode; disabled: boo
           {asset && <button disabled={disabled} title="Wieder das eingebaute Bild nehmen" onClick={clear}>Eingebaut</button>}
         </div>
       </div>
+    </div>
+    <SourceRows node={node} disabled={disabled} />
     </div>
   );
 }

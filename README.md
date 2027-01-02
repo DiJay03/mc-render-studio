@@ -4,7 +4,7 @@ Lokaler 3D-Editor und Renderer für Minecraft-Szenen. Version 2.0.
 
 ## Windows-Programm
 
-`MC-Render-Studio-Setup-2.12.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
+`MC-Render-Studio-Setup-2.13.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
 
 - **„Der Computer wurde durch Windows geschützt“:** Das Programm ist nicht signiert, deshalb kennt Windows es nicht. „Weitere Informationen“ > „Trotzdem ausführen“.
 - **Bisher im Browser gearbeitet?** Projektdateien lassen sich normal öffnen. Eigene Posen, Looks und Kameras im Browser über „Exportieren“ sichern und im Programm importieren.
@@ -95,7 +95,8 @@ Regler: ziehen, mit den Pfeiltasten in kleinen Schritten ändern, Doppelklick st
 
 - **Hochladen:** Reiter „Texturen“ > „Texturepack hochladen“ oder die ZIP-Datei auf das Fenster ziehen. Gelesen werden Packs der Java Edition ab 1.13, in jeder Auflösung. Sie bleiben im Programm gespeichert.
 - **Standard-Pack:** Der Stern neben einem Pack legt es als Standard fest. Es ist dann nach jedem Start aktiv und gilt in jedem Projekt überall, wo kein anderes Pack gewählt ist. Fehlt einem anderen Pack eine Textur, kommt sie aus dem Standard. Noch ein Klick auf den Stern hebt das auf.
-- **Aktives Pack:** gilt für neue Schematics und Blöcke. Beim einzelnen Bau lässt es sich unter „Texturepack“ wechseln, für alle zusammen im Reiter „Texturen“.
+- **Aktives Pack:** gilt für neue Objekte. „Aktives Pack auf alles“ im Reiter „Texturen“ stellt das ganze Projekt um: Bauten, Items, Pflanzen, Partikel, Rüstung und Tiere. Eigene PNG-Bilder bleiben. Strg+Z macht es rückgängig.
+- **Einzelnes Objekt:** Objekt anklicken und unter „Objekt“ > „Texturepack“ ein anderes Pack wählen. Das geht auch bei Items, Pflanzen und Partikeln, die aus einem Pack stammen.
 - **Items, Pflanzen, Partikel:** „Aus Texturepack …“ öffnet die Auswahl mit Suche, deutsch oder englisch („Schwert“, „sword“). Diese Bilder werden ins Projekt übernommen. Mit „PNG“ geht auch ein eigenes Bild.
 - **3D oder flach:** bei Items und Pflanzen unter „Form“.
 - **Biom:** bestimmt bei Bauten die Farbe von Gras und Laub.
@@ -152,7 +153,8 @@ Regler: ziehen, mit den Pfeiltasten in kleinen Schritten ändern, Doppelklick st
 ## Items und 3D-Schrift
 
 - **Item in die Hand:** Figur auswählen, dann „Hinzufügen“ > „Item“. Es liegt sofort richtig in der rechten Hand, das nächste in der linken. Ist ein Arm ausgewählt, kommt es in dessen Hand.
-  Ist ein Texturepack aktiv, öffnet sich gleich dessen Auswahl. Ohne Pack stehen neun einfache Vorlagen bereit.
+- **Zustände:** Items mit mehreren Bildern haben unter der Auswahl Knöpfe dafür: Bogen leicht, halb oder voll gespannt, Armbrust geladen mit Pfeil oder Rakete, Angel ausgeworfen, Elytren kaputt, Bündel offen. Uhr und Kompass haben einen Regler für die Stellung. Passend dazu gibt es die Posen „Bogen spannen“ und „Armbrust zielen“.
+  Ist ein Texturepack aktiv oder eine Minecraft-Datei geladen, öffnet sich gleich die Auswahl. Ohne beides stehen neun einfache Vorlagen bereit.
 - **Eigene Items:** Item-PNG ins Fenster ziehen oder „Hinzufügen“ > „Item aus PNG …“. Ist ein Item ausgewählt, bekommt es das neue Bild.
   Jeder sichtbare Pixel bekommt Dicke. Vergrößerte Pixelbilder werden auf ihre echten Pixel zurückgerechnet, erlaubt sind bis 128 × 128 davon.
 - **Griff:** „Schräg“ für Werkzeuge, die von links unten nach rechts oben gezeichnet sind, „Gerade“ für alles andere. Das Programm erkennt es meist selbst.
@@ -185,6 +187,7 @@ Regler: ziehen, mit den Pfeiltasten in kleinen Schritten ändern, Doppelklick st
 
 - **Blöcke:** „Hinzufügen“ > „Blöcke“ legt eine Wiese an. Unter „Grundlage“ gibt es auch Hügel, Wüste, Insel, Verlies und Leer; das ersetzt alle Blöcke dieses Objekts (Strg+Z holt sie zurück).
 - **Bauen:** Objekt auswählen, B drücken, Block wählen und klicken. Ziehen dreht weiter die Ansicht. „Setzen“ baut an die angeklickte Seite an, „Ersetzen“ tauscht den Block, „Entfernen“ oder Umschalt+Klick löscht ihn.
+- **Einzelner Block:** Bau anklicken, dann den Block darin noch einmal anklicken. „Abbauen“ zeigt die Risse in zehn Stufen. Mit Minecraft-Dateien stehen darunter die Zustände des Blocks, zum Beispiel Tür offen, Ofen an, Weizen reif, Richtung oder Form. Entf löscht nur diesen Block, Esc wählt wieder den ganzen Bau.
   Der Pinsel setzt einzelne Blöcke, Flächen bis 5 × 5, Säulen oder ganze Bäume. Gebaut wird auch auf Böden und auf anderen Blöcken.
 - **Eigene Blöcke:** Bei ausgewähltem Blöcke-Objekt ein quadratisches PNG ins Fenster ziehen oder „Aus PNG“. Alle sechs Seiten bekommen dieses Bild. „Block aus Texturepack …“ zeigt alle Blöcke des Packs.
 - Ein Objekt fasst bis zu 400 000 Blöcke. Mehrere Objekte lassen sich getrennt verschieben, drehen und verkleinern, zum Beispiel für eine Kulisse im Hintergrund.

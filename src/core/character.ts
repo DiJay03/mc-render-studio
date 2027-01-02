@@ -128,6 +128,8 @@ export const BUILTIN_POSES: { name: string; pose: Pose }[] = [
   { name: 'Sprinten', pose: pose({ head: [-18, 0, 0], body: [18, -12, 0], armR: [52, 0, -10], armL: [-46, 0, 8], legR: [-78, 0, 0], legL: [34, 0, 0] }, { body: 8, armR: 85, armL: 95, legR: 72, legL: 48 }) },
   { name: 'Graben', pose: pose({ head: [6, 14, 0], body: [16, -16, 0], armR: [-46, -14, 0], armL: [-62, 34, 0], legR: [-40, 6, -4], legL: [18, -4, 5] }, { body: 20, armR: 18, armL: 34, legR: 42, legL: 16 }) },
   { name: 'Angreifen', pose: pose({ head: [2, 22, 0], body: [6, -26, 0], armR: [-105, 15, 0], armL: [-34, 0, 22], legR: [26, -8, -4], legL: [-52, 6, 4] }, { body: -8, armR: 35, armL: 72, legR: 14, legL: 46 }) },
+  { name: 'Bogen spannen', pose: pose({ head: [0, 0, 0], body: [0, 0, 0], armR: [-90, 6, 0], armL: [-90, -53, 0], legR: [4, 6, -3], legL: [-6, -4, 4] }) },
+  { name: 'Armbrust zielen', pose: pose({ armR: [-88, 14, 0], armL: [-84, -36, 0], legR: [6, 6, -3], legL: [-8, -4, 4] }) },
   { name: 'Zeigen', pose: pose({ head: [0, -14, 0], body: [0, 10, 0], armR: [-90, 12, 0], armL: [14, 0, 40], legR: [0, 0, -4], legL: [2, -8, 5] }, { armL: 12 }) },
   { name: 'Jubeln', pose: pose({ head: [-14, 0, 4], body: [-4, 0, 0], armR: [-8, 0, -146], armL: [-8, 0, 146], legR: [-6, 0, -8], legL: [4, 0, 8] }, { armR: 16, armL: 16, legR: 10 }) },
   // Rechts stützt, links am Kinn: So steckt nichts im Gesicht, was die Figur rechts hält.

@@ -94,6 +94,26 @@ export class ModelBook {
   }
   knows = async (id: string) => (await this.states(id)).length > 0;
 
+  /** Eigenschaften, von denen das Aussehen abhängt, mit allen Werten aus der Blockstate-Datei. */
+  async options(id: string): Promise<Record<string, string[]>> {
+    const all: Record<string, Set<string>> = {}, parts = new Set<string>();
+    const add = (k: string, want: string) => { for (const v of want.replace(/^!/, '').split('|')) (all[k] ??= new Set()).add(v); };
+    const walk = (c: unknown): void => { if (isObj(c)) for (const [k, v] of Object.entries(c)) if (k === 'OR' || k === 'AND') (Array.isArray(v) ? v : []).forEach(walk); else { add(k, String(v)); parts.add(k); } };
+    const state = (await this.states(id))[0];
+    if (!isObj(state)) return {};
+    for (const key of Object.keys(isObj(state.variants) ? state.variants : {})) for (const pair of key.split(',')) { const [k, v] = pair.split('='); if (v !== undefined) add(k, v); }
+    for (const m of Array.isArray(state.multipart) ? state.multipart : []) if (isObj(m)) walk(m.when);
+    return Object.fromEntries(Object.entries(all).flatMap(([k, set]) => {
+      const has = (r: RegExp) => [...set].every((v) => r.test(v));
+      // Zusammengesetzte Blöcke nennen nur, wann ein Teil zu sehen ist, nicht den Wert ohne dieses Teil.
+      const list = has(/^(true|false)$/) ? ['false', 'true'] : [...new Set([...(parts.has(k) ? (has(/^\d+$/) ? ['0'] : has(/^(low|tall|side|up)$/) ? ['none'] : []) : []), ...set])];
+      if (list.every((v) => /^\d+$/.test(v))) list.sort((a, b) => Number(a) - Number(b));
+      return list.length > 1 ? [[k, list]] : [];
+    }));
+  }
+  /** Welcher Wert gilt, wenn keiner angegeben ist. */
+  static usual = (values: string[]) => values.find((v) => USUAL.test(v)) ?? values[0];
+
   /** Modell samt allem, was es von seinen Vorlagen erbt. */
   model(name: string, depth = 0): Promise<Json | null> {
     const [ns, path] = split(name), key = `${ns}:${path}`;

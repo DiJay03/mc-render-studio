@@ -2,35 +2,25 @@ import { changeItem } from './items';
 import { entriesOf, entryImage, openGallery } from './Gallery';
 import { loadFrames, loadPack, toDataUrl, usePacks, type OpenPack } from './packs';
 import { suggest, type GalleryEntry } from '../core/gallery';
-import { updateNode, type Asset, type Doc } from '../core/doc';
+import { updateNode, withImage } from '../core/doc';
 import { effectOf } from '../core/effects';
-import { guessHold } from '../core/items';
-import { newId, type NodeType, type PropValue } from '../core/nodes';
+import { holdFor } from '../core/items';
+import type { NodeType, PropValue } from '../core/nodes';
 import { materialOf } from '../core/blocks';
 import { translate } from '../core/minecraft';
-import type { PixelImage } from '../core/pixels';
+import { isPackRef, NO_PACK } from '../core/pack';
+import { useGame } from './game';
+import { isGray } from './sources';
 import { useStore } from '../core/store';
 import { readPng } from './skins';
 
-/** Bilder aus Packs kommen ins Projekt. So bleibt es vollständig, auch wenn das Pack später fehlt. */
-function withAsset(doc: Doc, asset: Asset): [Doc, string] {
-  const id = Object.keys(doc.assets).find((a) => doc.assets[a].data === asset.data && doc.assets[a].kind === asset.kind) ?? newId();
-  return [doc.assets[id] ? doc : { ...doc, assets: { ...doc.assets, [id]: asset } }, id];
-}
-/** Graue Bilder färbt das Spiel ein, zum Beispiel Zauberpartikel. */
-function isGray({ data }: PixelImage): boolean {
-  let n = 0, colored = 0;
-  for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 12) { n++; if (Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]) > 14) colored++; }
-  return n > 0 && colored < n * 0.05;
-}
-
 async function change(id: string, entry: GalleryEntry, pack: OpenPack) {
-  const image = await entryImage(pack, entry), data = toDataUrl(image), tint = entry.tint && (await pack.tint(entry.tint, 'plains'));
+  const from = { entry: entry.id, state: '', pack: isPackRef(pack.ref) ? pack.ref : NO_PACK }, image = await entryImage(pack, entry), data = toDataUrl(image), tint = entry.tint && (await pack.tint(entry.tint, 'plains'));
   useStore.getState().apply((d) => {
     const n = d.nodes[id];
     if (!n) return d;
-    const sprite = n.type === 'effect' || n.type === 'particles', [next, asset] = withAsset(d, { name: entry.label, data, kind: n.type === 'item' ? 'item' : sprite ? 'sprite' : 'plant' });
-    if (n.type === 'item') return changeItem(next, id, { image: asset, hold: entry.shelf === 'item' ? guessHold(image) : 'straight', glow: 0, glowRange: 100 });
+    const sprite = n.type === 'effect' || n.type === 'particles', [next, asset] = withImage(d, { name: entry.label, data, kind: n.type === 'item' ? 'item' : sprite ? 'sprite' : 'plant', from });
+    if (n.type === 'item') return changeItem(next, id, { image: asset, hold: entry.shelf === 'item' ? holdFor(entry.id, image) : 'straight', glow: 0, glowRange: 100 });
     const props: Record<string, PropValue> = sprite ? { image: asset, tint: isGray(image) } : { image: asset, tint: !!tint, stretch: !!entry.stretch, hangs: !!entry.hangs, ...(tint && { color: tint }) };
     const hung = n.type === 'plant' && !!entry.hangs !== !!n.props.hangs, tall = entry.stretch ? (n.props.length as number) : 1;
     return updateNode(next, id, { props: { ...n.props, ...props }, ...(hung && { position: [n.position[0], entry.hangs ? n.position[1] + tall * n.scale[1] : Math.max(0.01, n.position[1] - tall * n.scale[1]), n.position[2]] }) });
@@ -53,8 +43,9 @@ export async function matchEffect(id: string) {
 export async function addNode(type: NodeType) {
   const { active } = usePacks.getState(), store = useStore.getState();
   store.add(type, type === 'blocks' && active ? { pack: active } : undefined);
-  if (!active || (type !== 'item' && type !== 'plant')) return;
-  const { selection } = useStore.getState(), id = selection[selection.length - 1], pack = await loadPack(active).catch(() => null);
+  const source = active || useGame.getState().game?.ref;
+  if (!source || (type !== 'item' && type !== 'plant')) return;
+  const { selection } = useStore.getState(), id = selection[selection.length - 1], pack = await loadPack(source).catch(() => null);
   if (!pack) return;
   const names = type === 'item' ? ['item/diamond_sword', 'item/iron_sword'] : ['plant/short_grass', 'plant/poppy'], list = entriesOf(pack), first = names.map((n) => list.find((e) => e.id === n)).find(Boolean);
   if (first) await change(id, first, pack);
@@ -82,7 +73,7 @@ export function pickImage(id: string) {
       useStore.getState().apply((d) => {
         const n = d.nodes[id];
         if (!n) return d;
-        const plant = n.type === 'plant', [next, asset] = withAsset(d, { name, data, kind: plant ? 'plant' : 'sprite' });
+        const plant = n.type === 'plant', [next, asset] = withImage(d, { name, data, kind: plant ? 'plant' : 'sprite' });
         return updateNode(next, id, { props: { ...n.props, image: asset, tint: !plant && isGray(frames[0]), ...(plant && { stretch: false, hangs: false }) } });
       });
     } catch (e) { alert(`„${file.name}“ konnte nicht geladen werden.\n\n${e instanceof Error ? e.message : String(e)}`); }

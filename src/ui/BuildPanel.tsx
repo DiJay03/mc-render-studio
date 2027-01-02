@@ -7,6 +7,7 @@ import type { SceneNode } from '../core/nodes';
 import { putUnderFigure } from '../core/terrain';
 import { useStore } from '../core/store';
 import { blockIcon, importBlock } from './blocks';
+import { BlockPanel } from './BlockPanel';
 import { Row } from './FieldRow';
 import { chooseBlock } from './fromPack';
 import { biomeOf, useBlockIcons } from './packs';
@@ -24,7 +25,7 @@ export function BuildPanel({ node, locked }: { node: SceneNode; locked: boolean 
   const file = useRef<HTMLInputElement>(null);
   const { apply, set } = useStore.getState();
   const change = (patch: Partial<typeof build>) => set({ build: { ...build, ...patch } });
-  const fill = (cells: Cells) => apply((d) => updateNode(d, node.id, { cells, things: undefined, biomes: undefined }));
+  const fill = (cells: Cells) => apply((d) => updateNode(d, node.id, { cells, cracks: undefined, things: undefined, biomes: undefined }));
   // Blöcke mit eigenem Namen im Spiel, die schon benutzt werden, stehen ebenfalls in der Palette.
   const extra = useMemo(() => {
     const seen = new Map<string, string>();
@@ -40,6 +41,7 @@ export function BuildPanel({ node, locked }: { node: SceneNode; locked: boolean 
   );
   return (
     <>
+     {!building && <BlockPanel node={node} locked={locked} />}
      <Section title="Bauen">
       <div className="actions"><button className={building ? undefined : 'primary'} aria-pressed={building} disabled={locked} title="B" onClick={() => set({ building: building ? null : node.id })}>{building ? 'Baumodus beenden' : 'Baumodus starten'}</button></div>
       <div className="actions">

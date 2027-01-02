@@ -3,7 +3,6 @@ import { create } from 'zustand';
 import { wearsArmor } from '../core/armor';
 import type { PackImages } from '../core/blocks';
 import { blockDef, materialOf, originOfCell } from '../core/blocks';
-import { updateNode } from '../core/doc';
 import type { SceneNode } from '../core/nodes';
 import { NO_PACK, openPack, packIdOf, packNameOf, packRef, type Pack } from '../core/pack';
 import { mainBiome, readLook, shaded, similarBiome, type BiomeLook, type BiomeTint } from '../core/biomes';
@@ -207,9 +206,6 @@ export async function removePack(entry: PackEntry) {
   if (usePacks.getState().standard === entry.ref) setStandardPack('');
   if (usePacks.getState().active === entry.ref) activatePack('');
 }
-/** Alle Bauten des Projekts bekommen dieses Pack. */
-export const applyPackToAll = (ref: string) => useStore.getState().apply((d) => Object.values(d.nodes).filter((n) => n.type === 'blocks').reduce((doc, n) => updateNode(doc, n.id, { props: { ...n.props, pack: ref } }), d));
-
 /** Packs, die das Projekt benutzt, die aber auf diesem Rechner fehlen. */
 export function useMissingPacks(): string[] {
   const nodes = useStore((s) => s.doc.nodes), { list, ready } = usePacks();

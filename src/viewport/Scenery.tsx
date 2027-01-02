@@ -1,16 +1,17 @@
 import { useEffect, useMemo } from 'react';
 import { DoubleSide, Mesh, Object3D, type BufferGeometry } from 'three';
-import { blockDef, buildAtlas, buildBlocks, cellBox, materialOf, NO_GAME, type Cells, type GameImages } from '../core/blocks';
+import { blockDef, buildAtlas, buildBlocks, cellAt, cellBox, materialOf, NO_GAME, type Atlas, type Cells, type GameImages } from '../core/blocks';
 import { buildEffect, effectOf, effectSprites, isSolid } from '../core/effects';
 import { buildShaft } from '../core/shaft';
 import { buildPanels } from '../core/panels';
-import { blockPanelsAt, useDecor, useGameImages, type Decor } from '../ui/game';
+import { crackImage, crackPanels } from '../core/cracks';
+import { blockPanelsAt, useCrackImages, useDecor, useGameImages, type Decor } from '../ui/game';
 import { biomeOf, useBlockImages, useFrames } from '../ui/packs';
 import type { Drawn } from '../core/things';
 import type { SceneNode, Vec3 } from '../core/nodes';
 import type { PixelImage } from '../core/pixels';
 import { buildClouds, buildMoon, buildPlants, buildWater } from '../core/scenery';
-import { useStore } from '../core/store';
+import { activeCell, useStore } from '../core/store';
 import { CONTENT } from '../render/layers';
 import { passShape } from '../render/LookMaterial';
 import { useItemImage, useItemImages } from '../ui/items';
@@ -19,6 +20,8 @@ import { col, flag, noRaycast, num, Outline, Pixels, Sprites, UNLIT, useEdging }
 type Props = { node: SceneNode; selected: boolean };
 const FLAT = { LOOK_FLAT: '' }, PLAIN = { LOOK_PLAIN: '' }, SKY_BODY = { ...UNLIT, LOOK_SKY: '' }, SKY_CLOUD = { ...FLAT, LOOK_SKY: '' };
 const BOARD = { ...FLAT, LOOK_BOARD: '' };
+/** Liegt auf einer anderen Fläche und soll auch von weitem nicht mit ihr flimmern. */
+const DECAL = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 };
 const BUILD_ON = { buildOn: true };
 const useProps = (node: SceneNode, keys: string[], build: () => BufferGeometry, more: unknown[] = []) => useMemo(build, [...keys.map((k) => node.props[k]), ...more]);
 
@@ -40,7 +43,7 @@ export function Blocks({ node, selected }: Props) {
   useEffect(() => () => geometry.dispose(), [geometry]);
   const decor = useDecor(node.props.pack as string, biome, cells, node.things, real, flag(node, 'entities'));
   const edging = useEdging(node.id);
-  const box = cellBox(cells);
+  const box = cellBox(cells), cell = useStore((s) => (s.cell?.node === node.id ? activeCell(s) : null));
   if (!box) return selected ? <Outline min={[0, 0, 0]} max={[1, 1, 1]} /> : null;
   const clear = real !== NO_GAME;
   const shared = { vertexColors: true, map: atlas.texture, defines: FLAT, ...edging };
@@ -58,9 +61,22 @@ export function Blocks({ node, selected }: Props) {
         <lookMaterial attach="material-1" {...shared} transparent alphaTest={0.02} />
       </mesh>}
       <Extras node={node} cells={cells} real={real} decor={decor} />
+      {node.cracks && <Cracked node={node} atlas={atlas} variation={variation} real={real} decor={decor} />}
       {selected && !building && <Outline min={box.min} max={box.max} />}
+      {cell && <Outline key={cell} min={cellAt(cell).map((v) => v - 0.01) as Vec3} max={cellAt(cell).map((v) => v + 1.01) as Vec3} width={2.5} />}
     </>
   );
+}
+/** Risse vom Abbauen, dicht über den Flächen der angebrochenen Blöcke. */
+function Cracked({ node, atlas, variation, real, decor }: { node: SceneNode; atlas: Atlas; variation: number; real: GameImages; decor: Decor }) {
+  const images = useCrackImages(true, node.props.pack as string), cells = node.cells!;
+  const list = useMemo(() => [{ panels: Object.entries(node.cracks!).flatMap(([key, stage]) => {
+    if (!cells[key]) return [];
+    const alone = { [key]: cells[key] }, shape = buildBlocks(alone, atlas, variation), panels = crackPanels(key, shape, blockPanelsAt(alone, real, decor), crackImage(images[stage], stage));
+    shape.dispose();
+    return panels;
+  }) }], [node.cracks, cells, atlas, variation, real, decor, images]);
+  return list[0].panels.length ? <PanelMesh node={node} list={list} buildOn={false} board={false} decal /> : null;
 }
 /** Was nicht ins Raster der Blöcke passt: Truhen, Schrift, Rahmen, Displays. */
 function Extras({ node, cells, real, decor }: { node: SceneNode; cells: Cells; real: GameImages; decor: Decor }) {
@@ -68,12 +84,12 @@ function Extras({ node, cells, real, decor }: { node: SceneNode; cells: Cells; r
   const sets = useMemo(() => [{ on: true, list: [{ panels: fixed }] }, { on: false, list: decor.loose.filter((d) => !d.face) }, { on: false, list: decor.loose.filter((d) => d.face) }], [fixed, decor]);
   return <>{sets.map(({ on, list }, i) => list.some((d) => d.panels.length) && <PanelMesh key={i} node={node} list={list} buildOn={on} board={i === 2} />)}</>;
 }
-function PanelMesh({ node, list, buildOn, board }: { node: SceneNode; list: Drawn[]; buildOn: boolean; board: boolean }) {
+function PanelMesh({ node, list, buildOn, board, decal = false }: { node: SceneNode; list: Drawn[]; buildOn: boolean; board: boolean; decal?: boolean }) {
   const { geometry, texture } = useMemo(() => buildPanels(list), [list]);
   useEffect(() => () => { geometry.dispose(); texture.dispose(); }, [geometry, texture]);
-  const shared = { vertexColors: true, map: texture, defines: board ? BOARD : FLAT, ...useEdging(node.id) };
+  const shared = { vertexColors: true, map: texture, defines: board ? BOARD : FLAT, ...useEdging(node.id), ...(decal && DECAL) };
   return (
-    <mesh userData={buildOn ? BUILD_ON : undefined} raycast={board ? noRaycast : Mesh.prototype.raycast} frustumCulled={!board} geometry={geometry} layers={CONTENT} onBeforeRender={passShape} castShadow={!board && flag(node, 'castShadow')} receiveShadow={flag(node, 'receiveShadow')}>
+    <mesh userData={buildOn ? BUILD_ON : undefined} raycast={board || decal ? noRaycast : Mesh.prototype.raycast} frustumCulled={!board} geometry={geometry} layers={CONTENT} onBeforeRender={passShape} castShadow={!board && !decal && flag(node, 'castShadow')} receiveShadow={flag(node, 'receiveShadow')}>
       <lookMaterial attach="material-0" {...shared} alphaTest={0.1} />
       <lookMaterial attach="material-1" {...shared} transparent depthWrite={false} alphaTest={0.02} />
       <lookMaterial attach="material-2" {...shared} alphaTest={0.1} glow={num(node, 'glow')} />
