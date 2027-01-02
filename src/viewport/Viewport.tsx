@@ -15,7 +15,7 @@ import { Fly } from './Fly';
 import { Gizmo } from './Gizmo';
 import { NodeView } from './NodeView';
 import { gizmo, sceneObjects, waiting, looking } from './shared';
-import { openMenu } from '../ui/contextMenu';
+import { openMenu } from '../ui/menuState';
 import { freeView } from '../core/tabs';
 
 const HOME = { position: [5, 3.5, 7] as [number, number, number], target: [0, 0.8, 0] as [number, number, number] };

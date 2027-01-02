@@ -8,7 +8,7 @@ import { addNode } from './fromPack';
 import { showMobs } from './mobs';
 import { pickPack } from './packs';
 import { useStore } from '../core/store';
-import { openMenu } from './contextMenu';
+import { openMenu } from './menuState';
 import { Icon, nodeIcon } from './icons';
 
 type Drop = { id: string; zone: 'before' | 'inside' | 'after' } | null;

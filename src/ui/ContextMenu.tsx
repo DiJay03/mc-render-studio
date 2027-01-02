@@ -7,7 +7,7 @@ import { NODE_DEFS } from '../core/nodes';
 import { keyLabel, keysFor, type ActionId } from '../core/shortcuts';
 import { useSettings } from '../core/settings';
 import { useStore } from '../core/store';
-import { closeMenu, useMenu, type MenuAt } from './contextMenu';
+import { closeMenu, useMenu, type MenuAt } from './menuState';
 import { Icon, type IconName } from './icons';
 import * as act from './objectActions';
 

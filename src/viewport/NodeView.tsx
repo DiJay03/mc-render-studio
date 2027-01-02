@@ -32,7 +32,7 @@ import { col, flag, HELPER, noRaycast, num, Outline, Pixels, SELECT, Sprites, UN
 import { Blocks, Clouds, Effect, Moon, Plants, Shaft, Water } from './Scenery';
 import { driftSprites } from '../core/effects';
 import { useFrames } from '../ui/packs';
-import { openMenu } from '../ui/contextMenu';
+import { openMenu } from '../ui/menuState';
 import { gizmo, looking, sceneObjects } from './shared';
 
 export function NodeView({ id, locked = false }: { id: string; locked?: boolean }) {
