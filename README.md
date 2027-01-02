@@ -4,7 +4,7 @@ Lokaler 3D-Editor und Renderer für Minecraft-Szenen. Version 2.0.
 
 ## Windows-Programm
 
-`MC-Render-Studio-Setup-2.13.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
+`MC-Render-Studio-Setup-2.14.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
 
 - **„Der Computer wurde durch Windows geschützt“:** Das Programm ist nicht signiert, deshalb kennt Windows es nicht. „Weitere Informationen“ > „Trotzdem ausführen“.
 - **Bisher im Browser gearbeitet?** Projektdateien lassen sich normal öffnen. Eigene Posen, Looks und Kameras im Browser über „Exportieren“ sichern und im Programm importieren.
@@ -49,32 +49,40 @@ Empfohlen sind Chrome oder Edge: Dort speichert Strg+S direkt in die geöffnete 
 | Eingabe | Wirkung |
 |---|---|
 | Links ziehen / Rechts ziehen / Mausrad | Ansicht drehen / verschieben / zoomen |
-| Klick, Umschalt+Klick | Auswählen, Auswahl erweitern |
-| Q, G, R, S | Auswählen, Verschieben, Drehen, Skalieren |
-| L | Achsen global/lokal |
-| Strg halten | Einrasten kurz umkehren |
+| W, A, S, D | Durch die Szene fliegen, beim Ziehen dreht sich der Blick |
+| Leertaste, Umschalt | Nach oben, nach unten fliegen |
 | F | Auswahl fokussieren |
 | C oder Ziffernblock 0 | Kamera-Ansicht an/aus |
 | V | Vorschau ohne Hilfslinien |
-| Ziffernblock 1, 3, 7 | Vorne, Seite, Oben |
+| Ziffernblock 1, Ziffernblock 3, Ziffernblock 7 | Vorne, Seite, Oben |
+| Klick, Umschalt+Klick | Auswählen, Auswahl erweitern |
+| Strg+A, Esc | Alles auswählen, Auswahl aufheben |
+| Q, G, R, E | Auswählen, Verschieben, Drehen, Skalieren |
+| Pfeiltasten, Bild auf/ab | Auswahl um einen Einrast-Schritt schieben |
+| L | Achsen global/lokal |
+| Strg halten | Einrasten kurz umkehren |
+| B | Baumodus an/aus |
+| Klick | Block setzen, entfernen oder ersetzen |
+| Umschalt+Klick | Block entfernen |
 | Strg+Z, Strg+Y | Rückgängig, Wiederholen |
 | Strg+D, Strg+G, Entf | Duplizieren, Gruppieren, Löschen |
 | H, F2 | Aus-/Einblenden, Umbenennen |
 | Strg+S, Strg+Umschalt+S, Strg+O | Speichern, Speichern unter, Öffnen |
 | Strg+N, Strg+W | Neues Projekt, Projekt schließen |
 | Strg+Tab, Strg+Umschalt+Tab | Nächstes, voriges Projekt |
-| Strg+A, Esc | Alles auswählen, Auswahl aufheben |
-| Pfeiltasten, Bild auf/ab | Auswahl um einen Einrast-Schritt schieben |
 | Strg+E | Bild exportieren |
+| Strg+, | Einstellungen und eigene Tasten |
 | F1 oder ? | Hilfe |
-| B | Baumodus an/aus |
-| Klick | Block setzen, entfernen oder ersetzen |
-| Umschalt+Klick | Block entfernen |
 
 Objekte lassen sich in der Szene-Liste per Drag & Drop ineinander hängen und behalten dabei ihre Position.
 Zahlenfelder: klicken zum Tippen, waagerecht ziehen zum Verändern (Umschalt = fein).
 
 Regler: ziehen, mit den Pfeiltasten in kleinen Schritten ändern, Doppelklick stellt den Standardwert ein. Daneben die Zahl anklicken und eintippen. Bei Farben geht das auch mit dem Farbwert, zum Beispiel `#FF8800`.
+
+### Fliegen und eigene Tasten
+
+- **Fliegen:** W, A, S, D bewegen die Ansicht wie in Minecraft, Leertaste nach oben, Umschalt nach unten. Zieht man dabei mit der Maus, dreht sich der Blick. Drehen, Verschieben und Zoomen mit der Maus gehen weiter wie bisher. In der Kamera-Ansicht fliegt die Kamera selbst.
+- **Einstellungen (Zahnrad oben rechts):** Tempo, Maus-Empfindlichkeit, Fliegen nur mit gehaltener rechter Maustaste oder aus. Darunter lässt sich jede Taste neu belegen: anklicken, neue Taste drücken. War sie schon vergeben, sagt das Programm, wo sie jetzt fehlt. Die Einstellungen gelten für alle Projekte.
 
 ## Fenster einteilen
 
@@ -87,7 +95,9 @@ Regler: ziehen, mit den Pfeiltasten in kleinen Schritten ändern, Doppelklick st
 
 - **Hinzufügen:** „Hinzufügen“ > „Tier oder Monster …“ zeigt alle Tiere, Monster, Dorfbewohner und Fahrzeuge mit Bild und Suche, deutsch oder englisch. Nötig ist eine Minecraft-Datei ab Version 1.17 unter „Texturen“; im Windows-Programm wird sie von selbst gefunden. Gezeigt wird, was es in dieser Version gibt.
 - **Aussehen:** Rasse, Farbe, Jungtier, Beruf, Sattel, Rüstung und mehr stehen unter „Objekt“. „Gehen“ und „Schritt“ stellen die Beine wie im Spiel, „Zeitpunkt“ bewegt Flügel, Schwänze und Fangarme (ab Minecraft 26).
-- **Wie eine Figur bearbeiten:** Der erste Klick wählt das ganze Tier, der zweite das Körperteil, der dritte den einzelnen Würfel. Jedes Teil lässt sich drehen (R), verschieben (G), skalieren (S), ausblenden oder mit Entf löschen. Was von Hand verstellt ist, bleibt auch nach einer Änderung am Aussehen. „Alles zurücksetzen“ holt gelöschte Teile zurück.
+- **Arten:** Tiere mit mehreren Arten zeigen nach dem Klick alle mit Bild: Kuh, Schwein, Huhn und Frosch je Biom, dazu Rassen, Farben, Holzarten und Jungtiere. Später lässt sich die Art unter „Objekt“ ändern. Welche es gibt, hängt von deiner Minecraft-Version ab.
+- **Animationen:** Unter „Animation“ eine auswählen, zum Beispiel „Aus dem Boden steigen“ beim Wärter. Der Regler „Ablauf“ fährt an jede Stelle, „Abspielen“ zeigt sie in Echtzeit. Partikel wie Staub, Herzen oder der Überschall-Schrei gehören dazu und lassen sich abschalten; bei Staub ist der Boden wählbar. Mit einer Minecraft-Datei ab Version 26 gibt es alle Animationen, mit älteren nur die einfachen. Ein Bild zeigt immer den eingestellten Zeitpunkt.
+- **Wie eine Figur bearbeiten:** Der erste Klick wählt das ganze Tier, der zweite das Körperteil, der dritte den einzelnen Würfel. Jedes Teil lässt sich drehen (R), verschieben (G), skalieren (E), ausblenden oder mit Entf löschen. Was von Hand verstellt ist, bleibt auch nach einer Änderung am Aussehen. „Alles zurücksetzen“ holt gelöschte Teile zurück.
 - **Posen** lassen sich je Tierart speichern, spiegeln und als Datei sichern. Ein neues Item kommt in die Hand oder ins Maul des ausgewählten Tieres, oder an das ausgewählte Körperteil.
 - **Im Projekt enthalten:** Formen und Bilder werden mit dem Projekt gespeichert. Zum Öffnen und Rendern ist Minecraft nicht nötig, nur zum Ändern des Aussehens.
 
@@ -201,7 +211,7 @@ Regler: ziehen, mit den Pfeiltasten in kleinen Schritten ändern, Doppelklick st
 - **Flache Pixelbilder** wie im Spiel sind der Standard. Sie drehen sich immer zur Kamera. Rauch, Feuer, Blasen, Funken, Brocken und Funkeln gibt es unter „Form“ auch aus Würfeln.
 - **Textur:** eingebaut, „Passendes“ aus dem aktiven Pack, frei aus einem Pack oder ein eigenes PNG. Mehrere quadratische Bilder nebeneinander sind verschiedene Varianten.
 - **Einstellen:** „Häufigkeit“ ist die Zahl der Teilchen, „Dichte“ zieht sie zur Mitte zusammen oder verteilt sie. „Breite“ und „Höhe“ bestimmen das Feld, „Pixelgröße“ die Stücke. „Verteilung“ würfelt neu.
-- **Lichtsäule:** leuchtender Schacht, etwa aus einem Kessel oder unter einer Figur. Größe und Richtung mit S und R, dazu zwei Farben, Form, Auslaufen und einzelne Strahlen. „Beleuchtet Objekte“ färbt alles, was darüber und daneben steht, von unten; „Licht reicht …“ bestimmt, wie weit. Bis zu vier Säulen leuchten gleichzeitig.
+- **Lichtsäule:** leuchtender Schacht, etwa aus einem Kessel oder unter einer Figur. Größe und Richtung mit E und R, dazu zwei Farben, Form, Auslaufen und einzelne Strahlen. „Beleuchtet Objekte“ färbt alles, was darüber und daneben steht, von unten; „Licht reicht …“ bestimmt, wie weit. Bis zu vier Säulen leuchten gleichzeitig.
 - **Beleuchtet Umgebung:** macht den Effekt zu einer Lampe in seiner Farbe, ohne eigene Schatten. Bei Feuer ist das eingeschaltet. Viele Lampen in einer Szene bremsen die Ansicht.
 - **Bewegungsstreifen** beginnen am Drehpunkt und laufen nach hinten. Mit derselben Drehung wie die Figur liegen sie genau hinter ihr.
 - **An der Figur befestigen:** Über „Hängt an“ kommt ein Effekt in die Hand, auf den Kopf oder den Rücken und bewegt sich mit.

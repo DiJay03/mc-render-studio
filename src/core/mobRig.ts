@@ -1,12 +1,13 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { CORNERS } from './cubeGeometry';
 import { flatten, insertNode, isInside, moveNodes, uniqueName, updateNode, type Doc } from './doc';
-import { degFromQuat, safeScale, tidyVec } from './math';
+import { degFromQuat, quatFromDeg, safeScale, tidyVec } from './math';
 import { cubePanels, findPart, type Part } from './mobModels';
 import { partLabel } from './mobNames';
 import type { Mob, MobPieces, Shape } from './mobs';
 import { createNode, newId, type CubeData, type SceneNode, type Vec3 } from './nodes';
-import { hazy, hazyAt } from './panels';
+import { blankAt, hazy, hazyAt } from './panels';
+import type { FxSheet } from './mobFx';
 import { overlayImage, type PixelImage } from './pixels';
 import { place, Pose, type Panel } from './shapes';
 
@@ -48,13 +49,7 @@ function merge(into: Branch, part: Part, s: Shape, draw: boolean) {
   }
 }
 
-/** Ist auf diesem Ausschnitt überhaupt etwas zu sehen? */
-function blank({ image: i, uv }: Panel): boolean {
-  // Manche Flächen liegen mit Absicht neben dem Bild; dort wiederholt es sich.
-  const span = (k: number, n: number) => { const v = [0, 1, 2, 3].map((c) => uv[c * 2 + k] * n); return [Math.floor(Math.min(...v) + 0.01), Math.ceil(Math.max(...v) - 0.01)]; }, [x0, x1] = span(0, i.width), [y0, y1] = span(1, i.height), wrap = (v: number, n: number) => ((v % n) + n) % n;
-  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (i.data[(wrap(y, i.height) * i.width + wrap(x, i.width)) * 4 + 3] > 4) return false;
-  return true;
-}
+const blank = (q: Panel) => blankAt(q.image, q.uv);
 const firm = new WeakMap<PixelImage, PixelImage>();
 /** Der Kern eines Schleims ist fest, seine Hülle durchscheinend, und beide teilen sich ein Bild. Feste Quader bekommen eine Fassung ohne halb durchsichtige Punkte. */
 function settle(cube: RigCube): RigCube {
@@ -100,7 +95,7 @@ function solidCubes(panels: Panel[], key: string): { cubes: RigNode['cubes']; ki
   return { cubes, kids };
 }
 
-export function buildRig({ root, body, shapes, solids }: MobPieces): RigNode[] {
+export function buildRig({ root, body, shapes, solids, warp }: MobPieces): RigNode[] {
   // Flecken, Kleidung und Beruf liegen auf derselben Form: Ein gemeinsames Bild statt mehrerer Hüllen übereinander.
   const layers: Shape[] = [];
   for (const s of shapes) {
@@ -122,7 +117,7 @@ export function buildRig({ root, body, shapes, solids }: MobPieces): RigNode[] {
     const near = (straight ? b.rot.map((v, i) => (v * sign[i]) / RAD) : [0, 0, 0]) as Vec3, m = F.clone().multiply(new Matrix4().makeRotationFromEuler(new Euler(b.rot[0], b.rot[1], b.rot[2], 'ZYX'))).multiply(F.clone().transpose());
     return {
       key: b.key || 'root', name: b.name || 'root', rest: [tidyVec(turn(b.at, unit / 16)), degFromQuat(new Quaternion().setFromRotationMatrix(m), near), safeScale(tidyVec(turn(b.scale, 1).map(Math.abs) as Vec3))],
-      cubes: b.boxes.flatMap(({ key, panels, lit }) => { const seen = place(panels, bigger), cube = cubeFrom(seen); if (!cube) return []; for (const [side, f] of Object.entries(cube.faces)) if (blank({ image: f.image, p: [], uv: [f.uv[0], f.uv[1], f.uv[2], f.uv[1], f.uv[2], f.uv[3], f.uv[0], f.uv[3]] })) delete cube.faces[side as Side]; return Object.keys(cube.faces).length ? [{ ...settle(cube), lit, key: b.key ? key : `root${key}` }] : []; }),
+      cubes: b.boxes.flatMap(({ key, panels, lit }) => { const seen = place(panels, bigger), cube = cubeFrom(seen); if (!cube) return []; for (const [side, f] of Object.entries(cube.faces)) if (blankAt(f.image, f.uv)) delete cube.faces[side as Side]; return Object.keys(cube.faces).length ? [{ ...settle(cube), lit, key: b.key ? key : `root${key}` }] : []; }),
       kids: [...b.kids.values()].map(convert),
     };
   };
@@ -141,7 +136,12 @@ export function buildRig({ root, body, shapes, solids }: MobPieces): RigNode[] {
     (owner?.kids ?? out).push({ key, name: s.name, rest: [tidyVec(new Vector3(...box).applyQuaternion(r).add(p).toArray()), degFromQuat(r), ONE], ...solidCubes(seen, key) });
   }
   const full = (n: RigNode): RigNode[] => { const kids = n.kids.flatMap(full); return kids.length || n.cubes.length ? [{ ...n, kids }] : []; };
-  return out.flatMap(full);
+  return out.flatMap(full).map((n) => {
+    if (!warp) return n;
+    const p = new Vector3(), r = new Quaternion(), k = new Vector3(), [a, b, c] = n.rest;
+    warp.m.clone().multiply(new Matrix4().compose(new Vector3(...a), quatFromDeg(b), new Vector3(...c))).decompose(p, r, k);
+    return { ...n, rest: [tidyVec(p.toArray()), degFromQuat(r, b), safeScale(tidyVec(k.toArray()))] };
+  });
 }
 
 const keysOf = (rig: RigNode[]): string[] => rig.flatMap((n) => [n.key, ...n.cubes.map((c) => c.key), ...keysOf(n.kids)]);
@@ -149,13 +149,14 @@ const same = (a: Vec3, b: Vec3) => a.every((v, i) => Math.abs(v - b[i]) < 1e-5);
 const px = (v: Vec3) => v.map((n) => Math.round(n * 16e5) / 1e5) as Vec3;
 
 /** Setzt ein Tier ein oder baut es mit neuem Aussehen um. Was von Hand verstellt, ausgeblendet oder gelöscht wurde, bleibt so. */
-export function putMob(doc: Doc, look: Mob, pack: string, rig: RigNode[], dataOf: (i: PixelImage) => string, target: { id: string } | Partial<SceneNode>): { doc: Doc; id: string } {
-  const assets = { ...doc.assets }, known = new Map(Object.entries(assets).map(([id, a]) => [a.data, id])), images = new Map<PixelImage, string>(), keys = keysOf(rig), mob = { look, pack, parts: keys };
+export function putMob(doc: Doc, look: Mob, pack: string, rig: RigNode[], dataOf: (i: PixelImage) => string, target: { id: string } | Partial<SceneNode>, sheets: FxSheet[] = []): { doc: Doc; id: string } {
+  const assets = { ...doc.assets }, known = new Map(Object.entries(assets).map(([id, a]) => [a.data, id])), images = new Map<PixelImage, string>(), keys = keysOf(rig);
   const assetOf = (i: PixelImage) => {
     let id = images.get(i);
     if (!id) { const data = dataOf(i); id = known.get(data) ?? newId(); images.set(i, id); known.set(data, id); assets[id] ??= { name: partLabel(look.id), data, kind: 'texture' }; }
     return id;
   };
+  const fx = sheets.map(({ image, count, lit, dots }) => ({ asset: assetOf(image), count, lit, dots })), mob = { look, pack, parts: keys, ...(fx.length && { fx }) };
   let root: SceneNode;
   const old = new Map<string, SceneNode>(), extra = new Map<string, string[]>(), gone = new Set<string>();
   const before = 'id' in target && target.id ? doc.nodes[target.id] : undefined;

@@ -6,6 +6,7 @@ import { PART_DEFS, type Part } from '../core/skin';
 import { useStore } from '../core/store';
 import { PresetList } from './PresetList';
 import { Section } from './Section';
+import { ToolKeys } from './SettingsDialog';
 import { NumberField } from './NumberField';
 
 const AXES: Record<'trunk' | 'limb', string[]> = { trunk: ['Nicken', 'Drehen', 'Neigen'], limb: ['Vor/Zurück', 'Drehen', 'Seitlich'] };
@@ -71,7 +72,7 @@ export function PosePanel({ figure, bone, locked, children }: { figure: SceneNod
             <button disabled={locked} onClick={() => patchNode(bone.id, { rotation: [0, 0, 0], position: pivotOf(part!), scale: [1, 1, 1], props: { ...bone.props, bend: 0 } })}>Teil zurücksetzen</button>
             <button onClick={() => select([figure.id])}>Ganze Figur</button>
           </div>
-        : <p className="note">Körperteil hier oder im Bild anklicken, dann mit G verschieben, R drehen oder S skalieren.</p>}
+        : <p className="note">Körperteil hier oder im Bild anklicken, dann mit <ToolKeys />.</p>}
       {reshaped && (
         <div className="actions">
           <button disabled={locked} onClick={() => apply((d) => resetShape(d, figure.id))}>Versatz und Größen zurücksetzen</button>

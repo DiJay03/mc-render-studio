@@ -1,6 +1,8 @@
 import { renderCameraId } from '../core/camera';
 import { isLocked } from '../core/doc';
 import { FOV, VIEW_FOV } from '../core/nodes';
+import { keyLabel, keysFor, type ActionId } from '../core/shortcuts';
+import { useHint, useSettings } from '../core/settings';
 import { useStore } from '../core/store';
 import { FRAME, INSET_MARGIN, insetSize } from '../viewport/frame';
 import { toggleCameraWindow } from './cameraWindow';
@@ -18,7 +20,7 @@ export function ViewOverlay() {
   const locked = useStore((s) => !!id && isLocked(s.doc, id));
   const { viewFov, through: wanted, showInset, insetScale, cameraWindow, guides, pickFocus, building, build } = useStore();
   const { set, setProp } = useStore.getState();
-  const through = wanted && !!id;
+  const through = wanted && !!id, hint = useHint();
   const aspect = output.width / output.height;
   return (
     <>
@@ -28,7 +30,7 @@ export function ViewOverlay() {
         </div>
       )}
       <div className="view-bar">
-        <button aria-pressed={through} disabled={!id} title="Zwischen freier Ansicht und Render-Kamera wechseln (C)" onClick={() => set({ through: !through })}>Kamera-Ansicht</button>
+        <button aria-pressed={through} disabled={!id} title={hint('Zwischen freier Ansicht und Render-Kamera wechseln', 'camera')} onClick={() => set({ through: !through })}>Kamera-Ansicht</button>
         {through
           ? <button aria-pressed={guides} title="Hilfslinien für den Bildaufbau, nicht im Export" onClick={() => set({ guides: !guides })}>Drittel</button>
           : <button aria-pressed={showInset && !!id} disabled={!id || cameraWindow} onClick={() => set({ showInset: !showInset })}>Kamerabild</button>}
@@ -44,7 +46,7 @@ export function ViewOverlay() {
       </div>
       {!through && id && showInset && !cameraWindow && (
        <div className="inset-box" style={{ ...insetSize(output, insetScale), right: INSET_MARGIN, bottom: INSET_MARGIN }}>
-        <button className="inset" title="Durch diese Kamera sehen (C)" aria-label={`Bild von ${name}`} onClick={() => set({ through: true })}>
+        <button className="inset" title={hint('Durch diese Kamera sehen', 'camera')} aria-label={`Bild von ${name}`} onClick={() => set({ through: true })}>
           <span>{name}</span>
         </button>
         <div
@@ -62,8 +64,15 @@ export function ViewOverlay() {
       <p className="hints">
         <span><kbd>Links ziehen</kbd> {through ? 'Kamera kreisen' : 'Drehen'}</span><span><kbd>Rechts ziehen</kbd> Verschieben</span>
         <span><kbd>Mausrad</kbd> {through ? 'Kamera vor/zurück' : 'Zoom'}</span>
-        {!through && <><span><kbd>F</kbd> Fokus</span><span><kbd>G</kbd> <kbd>R</kbd> <kbd>S</kbd> Werkzeug</span></>}
+        <FlyHint />
+        {!through && <><span><Keys ids={['focus']} /> Fokus</span><span><Keys ids={['tool.translate', 'tool.rotate', 'tool.scale']} /> Werkzeug</span></>}
       </p>
     </>
   );
 }
+
+function Keys({ ids }: { ids: ActionId[] }) {
+  const keys = useSettings((s) => s.keys);
+  return ids.map((id) => keysFor(keys, id)[0]).filter(Boolean).map((k) => <kbd key={k}>{keyLabel(k)} </kbd>);
+}
+const FlyHint = () => (useSettings((s) => s.fly) === 'off' ? null : <span><Keys ids={['fly.forward', 'fly.left', 'fly.back', 'fly.right']} /> Fliegen</span>);

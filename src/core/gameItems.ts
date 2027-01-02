@@ -13,6 +13,8 @@ export interface Item extends Extra {
   color?: number; base?: string; trim?: [material: string, pattern: string];
   /** Aussehen als getragene Rüstung */
   asset?: string; damage?: number; state?: Props;
+  /** Seit so vielen Ticks benutzt: Bogen und Armbrust werden gespannt */
+  use?: number; loaded?: boolean;
 }
 export type Context = 'none' | 'fixed' | 'ground' | 'gui' | 'head' | 'on_shelf' | 'thirdperson_righthand' | 'thirdperson_lefthand' | 'firstperson_righthand' | 'firstperson_lefthand';
 
@@ -43,6 +45,7 @@ function yes(o: Json, item: Item): boolean {
   const index = Number(o.index) || 0;
   switch (bare(o.property)) {
     case 'custom_model_data': return (item.custom ?? DEFAULT_CUSTOM).flags[index] === true;
+    case 'using_item': return item.use !== undefined;
     case 'damaged': return (item.damage ?? 0) > 0;
     case 'has_component': return { dyed_color: item.color !== undefined, trim: !!item.trim, custom_model_data: !!item.custom, damage: !!item.damage, banner_patterns: !!item.patterns?.length, profile: !!item.skin }[bare(o.component)] ?? false;
     default: return false;
@@ -50,12 +53,12 @@ function yes(o: Json, item: Item): boolean {
 }
 function chosen(o: Json, item: Item, context: Context): unknown {
   const index = Number(o.index) || 0;
-  const have = { custom_model_data: (item.custom ?? DEFAULT_CUSTOM).strings[index], display_context: context, trim_material: item.trim?.[0], block_state: item.state?.[str(o.block_state_property)], main_hand: 'right', charge_type: 'none' }[bare(o.property)];
+  const have = { custom_model_data: (item.custom ?? DEFAULT_CUSTOM).strings[index], display_context: context, trim_material: item.trim?.[0], block_state: item.state?.[str(o.block_state_property)], main_hand: 'right', charge_type: item.loaded ? 'arrow' : 'none' }[bare(o.property)];
   const hit = have !== undefined && list(o.cases).find((c) => isObj(c) && (Array.isArray(c.when) ? c.when : [c.when]).some((w) => bare(String(w)) === have.replace(/^minecraft:/, '')));
   return hit ? (hit as Json).model : o.fallback;
 }
 function ranged(o: Json, item: Item): unknown {
-  const index = Number(o.index) || 0, value = ({ custom_model_data: (item.custom ?? DEFAULT_CUSTOM).floats[index] ?? 0, damage: item.damage ?? 0, count: 1 }[bare(o.property)] ?? 0) * (Number.isFinite(o.scale) ? Number(o.scale) : 1);
+  const index = Number(o.index) || 0, value = ({ custom_model_data: (item.custom ?? DEFAULT_CUSTOM).floats[index] ?? 0, damage: item.damage ?? 0, count: 1, use_duration: item.use ?? 0, 'crossbow/pull': (item.use ?? 0) / 25 }[bare(o.property)] ?? 0) * (Number.isFinite(o.scale) ? Number(o.scale) : 1);
   let best: unknown = o.fallback, at = -Infinity;
   for (const e of list(o.entries)) if (isObj(e) && Number(e.threshold) <= value && Number(e.threshold) >= at) { at = Number(e.threshold); best = e.model; }
   return best;

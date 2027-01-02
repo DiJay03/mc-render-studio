@@ -11,6 +11,7 @@ import { CONTENT } from '../render/layers';
 import { RenderLoop } from '../render/RenderLoop';
 import { Builder } from './Builder';
 import { CameraView } from './CameraView';
+import { Fly } from './Fly';
 import { Gizmo } from './Gizmo';
 import { NodeView } from './NodeView';
 import { gizmo, sceneObjects, waiting } from './shared';
@@ -78,6 +79,7 @@ export function Viewport() {
         onChange={(e) => target.copy((e!.target as unknown as { target: Vector3 }).target)}
         mouseButtons={{ LEFT: MOUSE.ROTATE, MIDDLE: MOUSE.ROTATE, RIGHT: MOUSE.PAN }}
       />}
+      <Fly id={through} />
       <ViewCommands />
       <FreeView target={target} />
       {!through && <GizmoHelper alignment="top-right" margin={[56, 56]} renderPriority={2}>

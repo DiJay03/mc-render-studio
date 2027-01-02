@@ -28,14 +28,13 @@ export function Outliner() {
   const [renaming, setRenaming] = useState<string | null>(null);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'F2') return;
+    const rename = () => {
       const { selection } = useStore.getState();
       const { doc } = useStore.getState();
-      if (selection.length && doc.nodes[selection[selection.length - 1]].type !== 'bone') { e.preventDefault(); setRenaming(selection[selection.length - 1]); }
+      if (selection.length && doc.nodes[selection[selection.length - 1]].type !== 'bone') setRenaming(selection[selection.length - 1]);
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('rename', rename);
+    return () => window.removeEventListener('rename', rename);
   }, []);
 
   // Wird etwas im Viewport ausgewählt, muss es in der Liste sichtbar sein.

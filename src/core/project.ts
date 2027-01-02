@@ -8,13 +8,14 @@ import { readCracks } from './cracks';
 import { pivotOf } from './character';
 import { splitLeather } from './armor';
 import type { Asset, Doc } from './doc';
+import type { Dot } from './billboards';
 import { WORLD_FIELDS, type World } from './world';
 import { readLook } from './look';
 import { mix, rgb } from './pixels';
 import { readOutput } from './output';
 import { safeScale } from './math';
 import { PART_DEFS, PARTS, type Part } from './skin';
-import { NODE_DEFS, readField, type CubeData, type Field, type PropValue, type SceneNode, type Vec3 } from './nodes';
+import { NODE_DEFS, readField, type CubeData, type Field, type MobFx, type PropValue, type SceneNode, type Vec3 } from './nodes';
 
 const FORMAT = 'mc-render-studio';
 const VERSION = 15;
@@ -22,10 +23,10 @@ const VERSION = 15;
 /** Nicht mehr benutzte Bilder bleiben fürs Undo im Speicher, landen aber nicht in der Datei. */
 export function serialize(doc: Doc): string {
   const used = new Set([doc.world.image, doc.world.sky, ...Object.values(doc.nodes).flatMap((n) => [
-    ...Object.values(n.props), ...(n.things ? skinsOf(n.things).map(skinAsset) : []), ...Object.values(n.cube?.faces ?? {}).map((f) => f.asset), ...new Set(Object.values(n.cells ?? {}).map(materialOf)),
+    ...Object.values(n.props), ...(n.things ? skinsOf(n.things).map(skinAsset) : []), ...Object.values(n.cube?.faces ?? {}).map((f) => f.asset), ...new Set(Object.values(n.cells ?? {}).map(materialOf)), ...(n.mob?.fx ?? []).map((f) => f.asset),
   ])]);
   const assets = Object.fromEntries(Object.entries(doc.assets).filter(([id]) => used.has(id)));
-  const nodes = Object.fromEntries(Object.entries(doc.nodes).map(([id, n]) => [id, n.cells ? { ...n, cells: packCells(n.cells) } : n]));
+  const nodes = Object.fromEntries(Object.entries(doc.nodes).map(([id, n]) => [id, n.cells ? { ...n, cells: packCells(n.cells) } : n.mob?.fx ? { ...n, mob: { ...n.mob, fx: n.mob.fx.map((f) => ({ ...f, dots: f.dots.map(packDot).join(' ') })) } } : n]));
   return JSON.stringify({ format: FORMAT, version: VERSION, ...doc, nodes, assets }, null, 2);
 }
 
@@ -37,6 +38,16 @@ function packCells(cells: Cells) {
   return out;
 }
 
+/** Ein Partikel als Zahlenreihe: Ort, Breite, Höhe, Drehung, Bild, Farbe */
+const packDot = (d: Dot) => [...d.at, d.width, d.height, d.roll, d.frame, ...d.color].map((n) => Math.round(n * 1000) / 1000).join();
+const MAX_DOTS = 20000;
+function readFx(v: unknown, assets: Record<string, Asset>): MobFx[] {
+  return (Array.isArray(v) ? v : []).slice(0, 50).flatMap((f) => {
+    if (!isObj(f) || typeof f.asset !== 'string' || !Object.hasOwn(assets, f.asset) || typeof f.dots !== 'string' || !Number.isInteger(f.count) || (f.count as number) < 1 || (f.count as number) > 500) return [];
+    const dots = f.dots.split(' ').slice(0, MAX_DOTS).map((d) => d.split(',').map(Number)).filter((n) => n.length === 11 && n.every(Number.isFinite) && Number.isInteger(n[6]) && n[6] >= 0 && n[6] < (f.count as number)).map((n): Dot => ({ at: [n[0], n[1], n[2]], width: n[3], height: n[4], roll: n[5], frame: n[6], color: [n[7], n[8], n[9], n[10]] }));
+    return dots.length ? [{ asset: f.asset, count: f.count as number, lit: f.lit === true, dots }] : [];
+  });
+}
 function readCells(v: unknown, assets: Record<string, Asset>): Cells {
   const out: Cells = {};
   let count = 0;
@@ -83,9 +94,9 @@ function readCube(v: unknown, assets: Record<string, Asset>): CubeData {
 
 const isVec = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
 /** Ist die Beschreibung unbrauchbar, bleibt das Tier ein gewöhnliches Modell. */
-function readMob(v: unknown): Pick<SceneNode, 'mob'> {
-  const [look] = isObj(v) ? readThings([v.look]) : [];
-  return isObj(v) && look?.kind === 'mob' && typeof look.id === 'string' ? { mob: { look, pack: isPackRef(v.pack) ? v.pack : '', parts: Array.isArray(v.parts) ? v.parts.filter((p) => typeof p === 'string') : [] } } : {};
+function readMob(v: unknown, assets: Record<string, Asset>): Pick<SceneNode, 'mob'> {
+  const [look] = isObj(v) ? readThings([v.look]) : [], fx = isObj(v) ? readFx(v.fx, assets) : [];
+  return isObj(v) && look?.kind === 'mob' && typeof look.id === 'string' ? { mob: { look, pack: isPackRef(v.pack) ? v.pack : '', parts: Array.isArray(v.parts) ? v.parts.filter((p) => typeof p === 'string') : [], ...(fx.length && { fx }) } } : {};
 }
 const readRig = (v: unknown): Pick<SceneNode, 'rig'> => (isObj(v) && typeof v.key === 'string' && Array.isArray(v.rest) && v.rest.length === 3 && v.rest.every(isVec) ? { rig: { key: v.key, rest: v.rest as [Vec3, Vec3, Vec3] } } : {});
 
@@ -143,7 +154,7 @@ export function parseProject(text: string): Doc {
       props: Object.fromEntries(def.fields.map((f) => [f.key, readProp(f, props[f.key], assets)])),
       ...(type === 'blocks' && { cells: readCells(raw.cells, assets), ...(Array.isArray(raw.things) && raw.things.length && { things: readThings(raw.things) }), ...(raw.cracks !== undefined && { cracks: readCracks(raw.cracks, readCells(raw.cells, assets)) }), ...(raw.biomes !== undefined && { biomes: checkBiomes(raw.biomes) ?? undefined }) }),
       ...(type === 'cube' && { cube: readCube(raw.cube, assets) }),
-      ...(type === 'model' && readMob(raw.mob)), ...((type === 'cube' || type === 'group') && readRig(raw.rig)),
+      ...(type === 'model' && readMob(raw.mob, assets)), ...((type === 'cube' || type === 'group') && readRig(raw.rig)),
     };
     nodes[id].children = (Array.isArray(raw.children) ? raw.children : []).map((c) => visit(c, id));
     return id;

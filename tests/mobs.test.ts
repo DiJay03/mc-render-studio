@@ -36,6 +36,7 @@ describe('Java lesen', () => {
   }, 60000);
 });
 
+const filled = (w: number, h: number) => { const i = blankImage(w, h); i.data.fill(255); return i; };
 const part = (more: Partial<Part> = {}): Part => ({ at: [0, 0, 0], rot: [0, 0, 0], scale: [1, 1, 1], cubes: [], kids: {}, ...more });
 const cube = (at: number[], size: number[]) => ({ at, size, grow: [0, 0, 0], uv: [0, 0], per: [1, 1], mirror: false });
 const beast: Layer = { w: 64, h: 32, root: part({ kids: { body: part({ at: [0, 12, 0], cubes: [cube([-4, 0, -8], [8, 12, 16])] }), head: part({ at: [0, 12, -8], cubes: [cube([-2, -4, -4], [4, 4, 4])] }) } }) };
@@ -43,8 +44,8 @@ const bounds = (list: Panel[]) => [0, 1, 2].map((i) => { const v = list.flatMap(
 
 describe('Formen', () => {
   it('macht aus jedem Quader sechs Flächen und folgt der Haltung', () => {
-    expect(layerPanels(beast, blankImage(64, 32), new Pose())).toHaveLength(12);
-    expect(layerPanels(beast, blankImage(64, 32), new Pose(), { only: /^head$/ })).toHaveLength(6);
+    expect(layerPanels(beast, filled(64, 32), new Pose())).toHaveLength(12);
+    expect(layerPanels(beast, filled(64, 32), new Pose(), { only: /^head$/ })).toHaveLength(6);
     const posed = part({ kids: { ...beast.root.kids, head: { ...beast.root.kids.head, at: [0, 20, -8], rot: [1, 0, 0] } } }), worn = follow(beast.root, beast.root, posed);
     expect(findPart(worn, 'head')!.part).toMatchObject({ at: [0, 20, -8], rot: [1, 0, 0] }); expect(findPart(worn, 'schwanz')).toBeNull();
   });
@@ -78,7 +79,7 @@ describe('Tiere aus der Karte', () => {
 });
 
 describe('Tiere zeichnen', () => {
-  const images: Record<string, PixelImage> = { 'entity/cow/cow': blankImage(64, 32) }, models = { named: false, layer: async (k: string) => (k === 'cow#main' ? beast : null), hasModel: () => false, pose: async () => null } as unknown as MobModels;
+  const images: Record<string, PixelImage> = { 'entity/cow/cow': filled(64, 32) }, models = { named: false, layer: async (k: string) => (k === 'cow#main' ? beast : null), hasModel: () => false, pose: async () => null } as unknown as MobModels;
   const env: Env = { book: new ModelBook({ has: () => false, json: async () => [] }), json: async () => [], has: (t) => t in images, face: async (t) => images[t.tex] ?? null, skin: async () => null, mobs: models };
   const draw = async (d: NbtObject) => (await drawThing(env, readEntity(d, [5, 1, 5]) as Mob))!.panels;
   it('steht mit den Füßen auf dem Boden und schaut in die gespeicherte Richtung', async () => {

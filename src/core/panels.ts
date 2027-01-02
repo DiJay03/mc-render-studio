@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, DataTexture, NearestFilter, SRGBColorSpace } from 'three';
 import type { PixelImage } from './pixels';
+import { both, type Panel } from './shapes';
 import type { Drawn } from './things';
 
 const MAX_SHEET = 8192, GAP = 1;
@@ -29,6 +30,23 @@ export function hazyAt(i: PixelImage, uv: number[]): boolean {
   const us = uv.filter((_, k) => k % 2 === 0), vs = uv.filter((_, k) => k % 2), span = (l: number[], n: number) => [Math.max(0, Math.floor(Math.min(...l) * n + 0.01)), Math.min(n, Math.ceil(Math.max(...l) * n - 0.01))], [x0, x1] = span(us, i.width), [y0, y1] = span(vs, i.height);
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const a = i.data[(y * i.width + x) * 4 + 3]; if (a > 12 && a < 243) return true; }
   return false;
+}
+/** Gibt es auf diesem Ausschnitt einen Bildpunkt, für den `test` gilt? Manche Flächen liegen mit Absicht neben dem Bild; dort wiederholt es sich. */
+function anyAt({ width: w, height: h, data }: PixelImage, uv: number[], test: (alpha: number) => boolean): boolean {
+  const span = (k: number, n: number) => { const v = uv.filter((_, i) => i % 2 === k).map((x) => x * n); return [Math.floor(Math.min(...v) + 0.01), Math.ceil(Math.max(...v) - 0.01)]; }, [x0, x1] = span(0, w), [y0, y1] = span(1, h), wrap = (v: number, n: number) => ((v % n) + n) % n;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (test(data[(wrap(y, h) * w + wrap(x, w)) * 4 + 3])) return true;
+  return false;
+}
+/** Ist auf diesem Ausschnitt gar nichts zu sehen? */
+export const blankAt = (i: PixelImage, uv: number[]) => !anyAt(i, uv, (a) => a > 4);
+/** Sieht man durch diesen Ausschnitt hindurch? */
+export const holeAt = (i: PixelImage, uv: number[]) => anyAt(i, uv, (a) => a <= 12);
+/** Die Flächen eines Quaders so, wie das Spiel sie zeichnet: Durch Löcher und offene Seiten sieht man die Rückseiten der anderen. */
+export function openPanels(list: Panel[]): Panel[] {
+  const seen = list.filter((q) => { const [a, b] = [0, 1, 2].reduce((s, k) => { const u = q.p[3 + k] - q.p[k], v = q.p[9 + k] - q.p[k]; return [s[0] + u * u, s[1] + v * v]; }, [0, 0]); return a * b > 1e-14 && !blankAt(q.image, q.uv); });
+  // Zwei Seiten eines flachen Teils decken sich gegenseitig ab.
+  const middle = (q: Panel) => [0, 1, 2].map((k) => (q.p[k] + q.p[6 + k]) / 2), flat = seen.length === 2 && middle(seen[0]).every((v, k) => Math.abs(v - middle(seen[1])[k]) < 1e-5);
+  return flat || (seen.length === 6 && !seen.some((q) => holeAt(q.image, q.uv))) ? seen : both(seen);
 }
 const FACING = { center: 1, vertical: 2, horizontal: 3 };
 const tone = new Color();

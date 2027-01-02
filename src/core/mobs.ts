@@ -1,4 +1,6 @@
 import { blockPanels, itemPanels, type Item } from './gameItems';
+import { animOf, tickOf, type Frame } from './mobAnims';
+import { buildFx, type FxSheet } from './mobFx';
 import { copyPart, findPart, follow, layerPanels, swing, type Layer, type Part, type State } from './mobModels';
 import { restPose } from './mobRest';
 import type { Nbt, NbtObject } from './nbt';
@@ -105,7 +107,7 @@ export function readMob(name: string, d: NbtObject, at: Vec3, { num, str, obj, l
 }
 
 /* ---------- Zeichnen ---------- */
-interface Coat { /** Form; die erste vorhandene zählt */ keys: string[]; tex: string[]; tint?: string; lit?: boolean; sheer?: boolean; hide?: RegExp }
+interface Coat { /** Form; die erste vorhandene zählt */ keys: string[]; tex: string[]; tint?: string; lit?: boolean; sheer?: boolean; hide?: RegExp; /** Deckkraft; 0 = nicht zu sehen */ power?: number }
 interface Look { body: Coat; over: Coat[]; model: string[]; state: State; /** Größe, die ältere Versionen erst beim Zeichnen festlegen */ old?: number; scale?: number }
 const CAMEL = (id: string) => id.replace(/(^|_)(\w)/g, (_, __, c: string) => c.toUpperCase());
 /** Arten, die sich die Klasse eines Modells teilen */
@@ -119,7 +121,11 @@ async function variant(env: Env, id: string, kind: string, pick: (j: Record<stri
   return { tex: typeof tex === 'string' ? [tex.replace(/^minecraft:/, '')] : [], model: typeof j?.model === 'string' ? j.model : 'normal' };
 }
 
-async function lookOf(env: Env, t: Mob): Promise<Look> {
+async function lookOf(env: Env, t: Mob, f?: Frame): Promise<Look> {
+  const look = await plainLook(env, t, f);
+  return f ? { ...look, state: { ...look.state, ...f.state }, body: f.tex ? { ...look.body, tex: [f.tex, ...look.body.tex] } : look.body } : look;
+}
+async function plainLook(env: Env, t: Mob, f?: Frame): Promise<Look> {
   const { id, baby } = t, v = t.v ?? {}, own = `entity/${id}/${id}`, kid = (list: string[]) => list.flatMap((n) => (baby ? [`${n}_baby`, n] : [n])).map((n) => (n.startsWith('entity/') ? n : `entity/${n}`));
   const over: Coat[] = [], state: State = { ageInTicks: 1, ...(t.pitch && { xRot: Math.max(-90, Math.min(90, t.pitch)) }), ...(baby && { isBaby: 1 }) }, name = CAMEL(id), base = MODEL[id] ?? name;
   let keys = [baby ? `${id}_baby#main` : '', `${id}#main`], tex: string[] = [own, ...(OLD_TEX[id] ? [OLD_TEX[id]] : []), `entity/${id}`], model = baby ? [`Baby${base}Model`, `${base}Model`] : [`Adult${base}Model`, `${base}Model`], scale = 1, hide: RegExp | undefined, lit = false, sheer = false;
@@ -189,9 +195,13 @@ async function lookOf(env: Env, t: Mob): Promise<Look> {
     case 'spider': case 'cave_spider': tex = [`spider/${id}`]; add('', ['spider/spider_eyes', 'spider_eyes'], { lit: true }); break;
     case 'enderman': add('', ['enderman/enderman_eyes'], { lit: true }); break;
     case 'ender_dragon': tex = ['enderdragon/dragon']; add('', ['enderdragon/dragon_eyes'], { lit: true }); break;
-    case 'wither': scale = 2; break;
+    case 'wither': scale = 2; if (v.shield) add('armor', ['wither/wither_armor'], { lit: true, sheer: true }); break;
     case 'guardian': case 'elder_guardian': tex = id === 'guardian' ? ['guardian/guardian', 'guardian'] : ['guardian/guardian_elder', 'guardian_elder']; break;
-    case 'warden': for (const [p, f] of [['bioluminescent', 'bioluminescent_layer'], ['heart', 'heart']]) add(p, [`warden/warden_${f}`], { lit: true }); break;
+    case 'warden': for (const [p, n, on] of [['bioluminescent', 'bioluminescent_layer', 1], ['pulsating_spots', 'pulsating_spots_1', 0], ['pulsating_spots', 'pulsating_spots_2', 0], ['heart', 'heart', 1]] as const) add(p, [`warden/warden_${n}`], { lit: true, power: f?.glow?.[n] ?? on }); break;
+    case 'creaking': add('eyes', ['creaking/creaking_eyes'], { lit: true, power: f?.glow?.glow ?? Number(v.awake ?? 0) }); break;
+    case 'creeper': if (v.charged) add('armor', ['creeper/creeper_armor'], { lit: true, sheer: true }); break;
+    case 'strider': if (v.cold) tex = ['strider/strider_cold', own]; break;
+    case 'evoker_fangs': tex = ['illager/evoker_fangs']; state.biteProgress = 0.25; break;
     case 'breeze': over.push({ keys: ['breeze#eyes'], tex: ['entity/breeze/breeze_eyes', 'entity/breeze/breeze'], lit: true }, { keys: ['breeze#wind'], tex: ['entity/breeze/breeze_wind'], sheer: true }); break;
     case 'blaze': lit = true; break;
     case 'shulker': tex = [v.color ? `shulker/shulker_${v.color}` : 'shulker/shulker']; state.peekAmount = v.peek ?? 0; break;
@@ -224,8 +234,8 @@ async function lookOf(env: Env, t: Mob): Promise<Look> {
     case 'trident': tex = ['trident/trident', 'trident']; break;
     case 'cushion': tex = [`cushion/${v.color}_cushion`]; break;
   }
-  if (v.walk) { state.walkAnimationSpeed = Number(v.walk); state.walkAnimationPos = Number(v.step ?? 0); }
-  if (v.time) state.ageInTicks = Number(v.time);
+  if (f) { /* Die Animation bestimmt die Bewegung. */ } else if (v.walk) { state.walkAnimationSpeed = Number(v.walk); state.walkAnimationPos = Number(v.step ?? 0); }
+  if (v.time && !f) state.ageInTicks = Number(v.time);
   if (/minecart$/.test(id)) { keys = [`${id}#main`, 'minecart#main']; tex = ['minecart/minecart', 'minecart']; model = ['MinecartModel']; }
   return { body: { keys: keys.filter(Boolean), tex: kid(tex), lit, sheer, hide }, over, model, state, scale, old: OLD_SCALE[id] };
 }
@@ -253,6 +263,7 @@ function stand(t: Mob, scale: number): Pose {
     case 'leash_knot': return flip(at);
     case 'arrow': case 'spectral_arrow': return at.y(t.yaw - 90).z(t.pitch ?? 0);
     case 'trident': return at.y(t.yaw - 90).z((t.pitch ?? 0) + 90);
+    case 'evoker_fangs': return flip(at.y(90 - t.yaw)).move(0, -1.501, 0);
     case 'cushion': return at.y(180 - t.yaw).z(180).move(0, -0.25, 0);
   }
   return /minecart$/.test(t.id) ? flip(at.move(0, 0.375, 0).y(180 - t.yaw)) : flip(at.y(180 - t.yaw)).scale(scale).move(0, -1.501, 0);
@@ -262,30 +273,70 @@ function stand(t: Mob, scale: number): Pose {
 export interface Shape { name: string; layer: Layer; image: PixelImage; grow: number; only?: RegExp; lit?: boolean; sheer?: boolean }
 /** Was an einem Körperteil hängt und keine eigene Form hat: Blöcke und Items. */
 export interface Solid { name: string; part: string | null; panels: Panel[]; pose: Pose }
-export interface MobPieces { root: Pose; body: Part; shapes: Shape[]; solids: Solid[] }
+export interface MobPieces { root: Pose; body: Part; shapes: Shape[]; solids: Solid[]; /** Bewegung des ganzen Körpers */ warp?: Pose; fx?: FxSheet[] }
 const NO_BODY: Part = { at: [0, 0, 0], rot: [0, 0, 0], scale: [1, 1, 1], cubes: [], kids: {} };
 
 export async function mobPanels(env: Env, t: Mob): Promise<Panel[]> {
   const pieces = await mobPieces(env, t);
   if (!pieces) return [];
-  return [
+  const all = [
     ...pieces.shapes.flatMap((s) => layerPanels(s.layer, s.image, pieces.root, s).map((q) => ({ ...q, ...(s.lit && { lit: true }), ...(s.sheer && { sheer: true }) }))),
     ...pieces.solids.flatMap((s) => place(s.panels, s.pose)),
   ];
+  return pieces.warp ? place(all, pieces.warp) : all;
 }
+const washed = new WeakMap<PixelImage, Map<string, PixelImage>>();
+/** Färbt ein Bild ein und behält das Ergebnis, denn beim Abspielen kommt es immer wieder vor. */
+function wash(image: PixelImage, key: string, work: (data: Uint8ClampedArray, i: number, x: number, y: number) => void): PixelImage {
+  const all = washed.get(image) ?? new Map<string, PixelImage>();
+  washed.set(image, all);
+  let out = all.get(key);
+  if (!out) {
+    out = { ...image, data: new Uint8ClampedArray(image.data) };
+    for (let i = 0; i < out.data.length; i += 4) work(out.data, i, (i / 4) % image.width, Math.floor(i / 4 / image.width));
+    all.set(key, out);
+  }
+  return out;
+}
+/** Treffer färben rot, Zünder blitzen weiß, der Drache zerfällt nach einer Vorlage. */
+function effectOn(f: Frame, mask: PixelImage | null): (i: PixelImage) => PixelImage {
+  const level = Math.round((f.flash ?? 0) * 15), white = (level / 15) * 0.75, gone = Math.round((f.fade ?? 0) * 40) / 40;
+  return (image) => {
+    let out = image;
+    if (f.hurt) out = wash(out, 'hurt', (d, i) => { d[i] = d[i] * 0.7 + 76; d[i + 1] *= 0.7; d[i + 2] *= 0.7; });
+    else if (level) out = wash(out, `flash${level}`, (d, i) => { for (let k = 0; k < 3; k++) d[i + k] = d[i + k] * (1 - white) + 255 * white; });
+    if (gone && mask) out = wash(out, `fade${gone}`, (d, i, x, y) => { if (mask.data[(Math.floor((y * mask.height) / image.height) * mask.width + Math.floor((x * mask.width) / image.width)) * 4 + 3] / 255 <= gone) d[i + 3] = 0; });
+    return out;
+  };
+}
+/** Standpunkt eines Wesens ohne seine Haltung; nach vorn zeigt −z. */
+const ground = (t: Mob) => new Pose().move(...t.at).scale(t.scale ?? 1).y((/^(ender_dragon|shulker)$/.test(t.id) ? 0 : 180) - t.yaw);
 /** Alle Teile eines Wesens, schon in seiner Haltung. null = diese Minecraft-Version hat es nicht. */
-export async function mobPieces(env: Env, t: Mob): Promise<MobPieces | null> {
+export async function mobPieces(env: Env, mob: Mob): Promise<MobPieces | null> {
+  const anim = animOf(mob, !!env.mobs?.named), f = anim?.at(tickOf(mob, anim), mob);
+  if (!anim || !f) return shapeOf(env, mob);
+  // Wer läuft oder springt, sitzt, schläft und versteckt sich nicht.
+  const rest: Mob['v'] = anim.plain ? {} : { sit: 0, sleep: 0, hide: 0 }, now: Mob = { ...mob, v: { ...mob.v, ...rest, ...f.v }, wear: { ...mob.wear, ...f.wear } }, pieces = await shapeOf(env, now, f);
+  if (!pieces) return null;
+  const change = effectOn(f, f.fade ? await env.face({ tex: 'entity/enderdragon/dragon_exploding' }) : null), at = ground(mob);
+  if (f.hurt || f.flash || f.fade) for (const s of pieces.shapes) if (!s.lit || f.fade) s.image = change(s.image);
+  if (f.flash) for (const s of pieces.solids) s.panels = s.panels.map((q) => ({ ...q, image: change(q.image) }));
+  if (f.warp) pieces.warp = at.then(f.warp(new Pose())).then(new Pose(at.m.clone().invert()));
+  if (anim.fx && mob.v?.fx !== 0) pieces.fx = await buildFx(anim.fx(tickOf(mob, anim), mob), at, mob.scale ?? 1, (tex) => (env.has(tex) ? env.face({ tex }) : Promise.resolve(null)));
+  return pieces;
+}
+async function shapeOf(env: Env, t: Mob, f?: Frame): Promise<MobPieces | null> {
   const models = env.mobs, shapes: Shape[] = [], solids: Solid[] = [], solid = (name: string, part: string | null, panels: Panel[], pose: Pose) => { if (panels.length) solids.push({ name, part, panels, pose }); };
   if (t.id === 'tnt') { solid('block', null, await blockPanels(env, ...parseOrigin(t.block ?? 'tnt')), new Pose().move(...t.at).move(-0.5, 0, -0.5)); return { root: new Pose().move(...t.at), body: NO_BODY, shapes, solids }; }
   if (!models) return null;
-  const look = await lookOf(env, t), find = async (keys: string[]): Promise<[string, Layer] | null> => { for (const k of keys) { const l = await models.layer(k); if (l) return [k, l]; } return null; };
+  const look = await lookOf(env, t, f), find = async (keys: string[]): Promise<[string, Layer] | null> => { for (const k of keys) { const l = await models.layer(k); if (l) return [k, l]; } return null; };
   const face = async (tex: string[], tint?: string) => { const f = tex.find(env.has); return f ? env.face({ tex: f, ...(tint && { tint: tint as `#${string}` }) }) : null; };
   const main = await find(look.body.keys), skin = t.id === 'mannequin' && t.skin ? await env.skin(t.skin) : null;
   // Ein neueres Texturepack hat eigene Bilder für Jungtiere, zu denen ältere Versionen keine Form haben.
   const grown = !!main && t.baby && !/_baby#|_small#/.test(main[0]), aged = (tex: string[]) => (grown ? tex.filter((n) => !/_baby$/.test(n)) : tex), image = skin ?? (await face(aged(look.body.tex), look.body.tint));
   if (!main || !image) return null;
   const [key, layer] = main, model = look.model.find(models.hasModel), posed = model ? await models.pose(key, model, look.state) : null, body = posed ?? copyPart(layer.root);
-  if (!posed) { restPose(t.id, body, t.v ?? {}, /_baby#/.test(key)); if (t.v?.walk) swing(body, Number(t.v.walk), Number(t.v.step ?? 0)); }
+  if (!posed) { restPose(t.id, body, t.v ?? {}, /_baby#/.test(key)); const go = f ? f.state?.walkAnimationSpeed : t.v?.walk; if (go) swing(body, Number(go), Number((f ? f.state?.walkAnimationPos : t.v?.step) ?? 0)); }
   // Das Spiel hebt die Arme, sobald ein Block darin liegt.
   if (t.id === 'enderman' && t.block) turn(body, /_arm$/, (p, n) => { p.rot = [-0.5, 0, n === 'right_arm' ? 0.05 : -0.05]; });
   const small = t.baby && !/_baby#|_small#/.test(key), fitted = models.named || layer.root.scale[0] !== 1 || layer.root.at[1] !== 0;
@@ -299,7 +350,9 @@ export async function mobPieces(env: Env, t: Mob): Promise<MobPieces | null> {
   const wear = (name: string, l: Layer, images: PixelImage[], { only, lit, sheer }: { only?: RegExp; lit?: boolean; sheer?: boolean } = {}) => { for (const [n, i] of images.entries()) shapes.push({ name: n ? `${name}${n}` : name, layer: l, image: i, grow: ++count.n * 0.015, only, lit, sheer }); };
   shapes.push({ name: 'skin', layer: { ...layer, root: own }, image, grow: 0, lit: look.body.lit, sheer: look.body.sheer });
   for (const c of look.over) {
-    const l = await find(ofAge(c.keys)), i = l && (await face(aged(c.tex), c.tint));
+    const power = Math.round((c.power ?? 1) * 16) / 16;
+    if (!power) continue;
+    const l = await find(ofAge(c.keys)), full = l && (await face(aged(c.tex), c.tint)), i = full && power < 1 ? wash(full, `power${power}`, (d, n) => { d[n + 3] *= power; }) : full;
     if (!l || !i) continue;
     const d = l[0] === key ? { ...l[1], root: own } : dress(l[1]);
     wear(c.lit ? 'glow' : l[0].split('#')[1], c.hide && l[0] === key ? { ...d, root: hidden(d.root, c.hide) } : d, [i], c);
@@ -340,6 +393,12 @@ export async function mobPieces(env: Env, t: Mob): Promise<MobPieces | null> {
   }
   if (t.id === 'snow_golem' && t.v?.pumpkin) { const head = at('head'); if (head) await block('pumpkin', 'head', 'carved_pumpkin[facing=north]', head.move(0, -0.34375, 0).y(180).scale(0.625, -0.625, -0.625).move(-0.5, -0.5, -0.5)); }
   if (t.id === 'enderman' && t.block) await block('block', /* hängt am Körper, die Arme greifen nur darum */ 'body', t.block, root.move(0, 0.6875, -0.75).x(20).y(45).move(0.25, 0.1875, 0.25).scale(-0.5, -0.5, 0.5).y(90));
+  if (f?.flower) { const arm = at('right_arm'); if (arm) await block('flower', 'right_arm', 'poppy', arm.move(-0.6875, 1.5625, -0.4375).scale(0.5).x(-90).move(-0.5, -0.5, -0.5)); }
+  if (f?.beam) {
+    // Zwei gekreuzte Bänder, deren Farbe mit dem Aufladen von Violett nach Gelb wandert
+    const k = (Number(t.v?.charge) || 0) ** 2, hexed = `#${[64 + k * 191, 32 + k * 191, 128 - k * 64].map((n) => Math.round(n).toString(16).padStart(2, '0')).join('')}` as const, image = await env.face({ tex: 'entity/guardian/guardian_beam', tint: hexed }), big = t.id === 'elder_guardian' ? 2.35 : 1, w = 0.2, l = f.beam, v0 = ((Number(f.state?.ageInTicks) || 0) * 0.05) % 1;
+    if (image) solid('beam', null, [45, -45].flatMap((a) => place([{ image, lit: true, p: [-w, 0, 0, w, 0, 0, w, 0, -l, -w, 0, -l], uv: [0, v0, 0.5, v0, 0.5, v0 + l * 2.5, 0, v0 + l * 2.5] }], new Pose().z(a))), ground(t).move(0, 0.43 * big, -0.3 * big));
+  }
   if (/minecart$/.test(t.id)) {
     const [name, props, lift] = MINE[t.id] ?? ['', {}, 6], origin = t.block ? parseOrigin(t.block) : name ? [name, props] as const : null;
     if (origin) solid('block', null, await blockPanels(env, ...origin), new Pose().move(...t.at).move(0, 0.375, 0).y(180 - t.yaw).scale(0.75).move(-0.5, (Number(t.v?.offset ?? lift) - 8) / 16, 0.5).y(90));

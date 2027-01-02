@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import readme from '../README.md?raw';
 import { describe, expect, it } from 'vitest';
-import { SHORTCUTS } from '../src/core/shortcuts';
+import { helpKeys } from '../src/core/shortcuts';
 import { useStore } from '../src/core/store';
 import { worldMatrix } from '../src/core/doc';
 import { Pace } from '../src/render/LiveImage';
@@ -9,7 +9,7 @@ import { Pace } from '../src/render/LiveImage';
 describe('Feinschliff', () => {
   it('README und Hilfe nennen dieselben Tastenkürzel', () => {
     const rows = readme.split('\n').filter((l) => /^\| /.test(l)).slice(1).sort();
-    expect(rows).toEqual(SHORTCUTS.flatMap((g) => g.keys).map(([k, t]) => `| ${k} | ${t} |`).sort());
+    expect(rows).toEqual(helpKeys().flatMap((g) => g.keys).map(([k, t]) => `| ${k} | ${t} |`).sort());
   });
   it('Pfeiltasten verschieben in Weltachsen, als ein Undo-Schritt', () => {
     const s = useStore.getState();

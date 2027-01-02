@@ -5,7 +5,7 @@ import { cameraPose, movePose, orbitPose, pivotDistance, scaleFov, setCameraPose
 import { isLocked } from '../core/doc';
 import { useStore } from '../core/store';
 import { framePart } from './frame';
-import { gizmo, waiting } from './shared';
+import { gizmo, looking, waiting } from './shared';
 
 /** Blick durch die Render-Kamera. Ziehen und Mausrad bewegen hier die Kamera selbst. */
 export function CameraView({ id }: { id: string }) {
@@ -51,6 +51,7 @@ export function CameraView({ id }: { id: string }) {
     };
     const move = (e: PointerEvent) => {
       if (!last) return;
+      if (looking.on) { last = { ...last, x: e.clientX, y: e.clientY }; return; }
       const dx = e.clientX - last.x, dy = e.clientY - last.y;
       // Ein Klick mit leichtem Zittern soll auswählen, nicht die Kamera verschieben.
       if (!moved && Math.hypot(dx, dy) < 4) return;

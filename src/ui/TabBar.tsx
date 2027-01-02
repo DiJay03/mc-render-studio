@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useHint } from '../core/settings';
 import { useStore } from '../core/store';
 import { activate, docOf, dropTab, isDirty, isUntouched, moveTab, useTabs } from '../core/tabs';
 import { stage } from '../render/stage';
@@ -10,6 +11,7 @@ export function TabBar() {
   const { tabs, active, home } = useTabs(), dragged = useRef<string | null>(null);
   // Name und Änderungen des sichtbaren Projekts stehen im Store.
   useStore((s) => s.doc.name);
+  const hint = useHint();
   useStore((s) => s.doc !== s.savedDoc);
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => { row.current?.querySelector('[data-active]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }, [active, home]);
@@ -26,12 +28,12 @@ export function TabBar() {
               onDragOver={(e) => { if (dragged.current) { e.preventDefault(); moveTab(dragged.current, t.id); } }}
               onAuxClick={(e) => { if (e.button === 1) closeTab(t.id); }} onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}>
               <button role="tab" aria-selected={on} title={[t.ref?.where || t.ref?.name || 'Noch in keiner Datei', dirty && 'Ungespeicherte Änderungen'].filter(Boolean).join('\n')} onClick={() => { if (!stage.exporting) activate(t.id); }}><span>{name || 'Unbenannt'}</span></button>
-              <button aria-label={`${name} schließen`} title="Schließen (Strg+W)" onClick={() => closeTab(t.id)}><Icon name="close" /></button>
+              <button aria-label={`${name} schließen`} title={hint('Schließen', 'close')} onClick={() => closeTab(t.id)}><Icon name="close" /></button>
             </div>
           );
         })}
       </div>
-      <button aria-label="Neues Projekt in neuem Tab" title="Neues Projekt (Strg+N)" onClick={newProject}><Icon name="plus" /></button>
+      <button aria-label="Neues Projekt in neuem Tab" title={hint('Neues Projekt', 'new')} onClick={newProject}><Icon name="plus" /></button>
     </nav>
   );
 }

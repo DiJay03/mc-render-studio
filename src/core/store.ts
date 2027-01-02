@@ -58,7 +58,7 @@ interface State {
   /** Kamera, deren Schärfeebene der nächste Klick festlegt. */
   pickFocus: string | null;
   viewCommand: { kind: ViewCommand; seq: number } | null;
-  dialog: 'help' | 'export' | null;
+  dialog: 'help' | 'export' | 'settings' | null;
   /** Der Browser hat die 3D-Ansicht vorübergehend abgeschaltet. */
   gpuLost: boolean;
 

@@ -6,6 +6,7 @@ import { Splitter, useSize } from './layout';
 import { UpdateDialog } from './Updates';
 import { Viewport } from '../viewport/Viewport';
 import { HelpDialog } from './HelpDialog';
+import { SettingsDialog } from './SettingsDialog';
 import { Inspector } from './Inspector';
 import { Notices } from './Notices';
 import { Outliner } from './Outliner';
@@ -45,6 +46,7 @@ export function App() {
       {home && <StartPage />}
       <CloseDialog />
       <HelpDialog />
+      <SettingsDialog />
       <GalleryDialog />
       <MobDialog />
       <WorldDialog />

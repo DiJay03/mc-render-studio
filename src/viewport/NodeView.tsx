@@ -21,7 +21,9 @@ import { buildStage } from '../core/stageGeometry';
 import { aimOf, cameraPose, depthOf, focusDistance, renderCameraId } from '../core/camera';
 import { boundsOf, isInside, jointScale, updateNode, worldMatrix, type Doc } from '../core/doc';
 import { usePixelTexture } from '../ui/textures';
-import { NODE_DEFS, type CubeData, type SceneNode, type Vec3 } from '../core/nodes';
+import { spriteGeometry } from '../core/billboards';
+import { blankImage } from '../core/pixels';
+import { NODE_DEFS, type CubeData, type MobFx, type SceneNode, type Vec3 } from '../core/nodes';
 import { cellKey } from '../core/blocks';
 import { activeCell, useStore } from '../core/store';
 import { CONTENT } from '../render/layers';
@@ -118,7 +120,7 @@ function NodeShape({ node, selected }: { node: SceneNode; selected: boolean }) {
   switch (node.type) {
     case 'character': return null;
     case 'bone': return <BodyPart node={node} selected={selected} />;
-    case 'model':
+    case 'model': return <>{node.mob?.fx?.map((f) => <MobDust key={f.asset} node={node} fx={f} />)}{selected && <Extent id={node.id} />}</>;
     case 'group': return selected ? <Extent id={node.id} /> : null;
     case 'cube': return <Cube node={node} selected={selected} />;
     case 'item': return <Item node={node} selected={selected} />;
@@ -140,6 +142,14 @@ function NodeShape({ node, selected }: { node: SceneNode; selected: boolean }) {
     case 'spot': return <SpotLamp node={node} selected={selected} />;
     case 'camera': return <CameraShape node={node} selected={selected} />;
   }
+}
+
+/** Partikel, die zur Animation eines Tieres gehören. */
+function MobDust({ node, fx }: { node: SceneNode; fx: MobFx }) {
+  const image = useItemImage(useStore((s) => s.doc.assets[fx.asset]?.data));
+  const frames = useMemo(() => image && Array.from({ length: fx.count }, (_, n) => { const w = Math.floor(image.width / fx.count), f = blankImage(w, image.height); for (let y = 0; y < f.height; y++) f.data.set(image.data.subarray((y * image.width + n * w) * 4, (y * image.width + (n + 1) * w) * 4), y * w * 4); return f; }), [image, fx.count]);
+  const geometry = useMemo(() => frames && spriteGeometry(fx.dots, frames), [fx.dots, frames]);
+  return frames && geometry ? <Sprites node={node} selected={false} geometry={geometry} frames={frames} dots={fx.dots} bright={fx.lit} /> : null;
 }
 
 /** Hülle und Drehpunkt einer ausgewählten Gruppe. */
@@ -165,17 +175,18 @@ function Cube({ node, selected }: { node: SceneNode; selected: boolean }) {
   return (
     <>
       {assets.map((a) => (
-        <CubeFaces key={a} edging={edging} cube={cube} asset={a} glow={Math.max(num(node, 'glow'), model ? num(model, 'glow') : 0)} model={num(node, 'glow') > 0 ? null : model} castShadow={!model || flag(model, 'castShadow')} receiveShadow={!model || flag(model, 'receiveShadow')} />
+        <CubeFaces key={a} edging={edging} cube={cube} beast={!!node.rig} asset={a} glow={Math.max(num(node, 'glow'), model ? num(model, 'glow') : 0)} model={num(node, 'glow') > 0 ? null : model} castShadow={!model || flag(model, 'castShadow')} receiveShadow={!model || flag(model, 'receiveShadow')} />
       ))}
       {selected && <Outline min={cube.min.map((n) => n / 16) as Vec3} max={cube.max.map((n) => n / 16) as Vec3} width={2.5} />}
     </>
   );
 }
 
-function CubeFaces({ edging, cube, asset, glow, model, castShadow, receiveShadow }: { edging: ReturnType<typeof useEdging>; cube: CubeData; asset: string; glow: number; model: SceneNode | null; castShadow: boolean; receiveShadow: boolean }) {
+function CubeFaces({ edging, cube, beast, asset, glow, model, castShadow, receiveShadow }: { edging: ReturnType<typeof useEdging>; cube: CubeData; /** Gehört zu einem Tier: Dort zeichnet das Spiel auch die Rückseiten. */ beast: boolean; asset: string; glow: number; model: SceneNode | null; castShadow: boolean; receiveShadow: boolean }) {
   const data = useStore((s) => s.doc.assets[asset]?.data);
   const loaded = usePixelTexture(data);
-  const geometry = useMemo(() => buildCube(cube, asset), [cube, asset]);
+  const faces = Object.values(cube.faces), open = beast && !!loaded && (faces.length < 6 || faces.some((f) => f.asset === asset && loaded.hole(f.uv)));
+  const geometry = useMemo(() => buildCube(cube, asset, open), [cube, asset, open]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   if (data && !loaded) return null;
   return (

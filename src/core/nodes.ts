@@ -6,6 +6,7 @@ import type { Cells } from './blocks';
 import type { Thing } from './things';
 import type { Biomes } from './biomes';
 import type { Mob } from './mobs';
+import type { Dot } from './billboards';
 import { EFFECTS, effectOf, isSolid, type EffectKind } from './effects';
 import { ARMOR_FIELDS } from './armor';
 import { FACE_FIELDS } from './face';
@@ -27,6 +28,7 @@ export interface CubeFace { asset: string; uv: [number, number, number, number];
 export interface CubeData { min: Vec3; max: Vec3; faces: Partial<Record<'north' | 'east' | 'south' | 'west' | 'up' | 'down', CubeFace>> }
 
 /** Einheiten: 1 = ein Minecraft-Block (16 Pixel). Rotation in Grad, Reihenfolge ZYX wie in Blockbench. */
+export interface MobFx { asset: string; count: number; lit: boolean; dots: Dot[] }
 export interface SceneNode {
   id: string;
   type: NodeType;
@@ -50,7 +52,7 @@ export interface SceneNode {
   /** Nur bei Blöcken aus Maps, die ihre Biome mitbringen */
   biomes?: Biomes;
   /** Nur bei type 'model': ein Tier aus Minecraft. `parts` sind die Teile beim letzten Aufbau. */
-  mob?: { look: Mob; pack: string; parts: string[] };
+  mob?: { look: Mob; pack: string; parts: string[]; /** Partikel der Animation: ein Bild mit `count` Bildern nebeneinander */ fx?: MobFx[] };
   /** Teil eines Tieres: Kennung und Grundhaltung, zu der „Zurücksetzen“ führt. */
   rig?: { key: string; rest: [Vec3, Vec3, Vec3] };
 }
@@ -59,7 +61,7 @@ export type Field = {
   /** Blendet das Feld aus, wenn es gerade keine Wirkung hat. */
   showIf?: (props: Record<string, PropValue>) => boolean;
 } & (
-  | { key: string; label: string; kind: 'number'; default: number; min: number; max: number; step: number; unit?: string }
+  | { key: string; label: string; kind: 'number'; default: number; min: number; max: number; step: number; unit?: string; /** Regler ohne Verzerrung, überall gleich fein */ even?: boolean }
   | { key: string; label: string; kind: 'color'; default: string }
   | { key: string; label: string; kind: 'bool'; default: boolean }
   | { key: string; label: string; kind: 'text'; default: string; max: number }

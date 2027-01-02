@@ -9,8 +9,8 @@ const pick = (key: string, label: string, labels: Record<string, string>, showIf
 const tick = (key: string, label: string, def = false): Field => ({ key, label, kind: 'bool', default: def });
 const range = (key: string, label: string, def: number, min: number, max: number, step = 1, unit?: string): Field => ({ key, label, kind: 'number', default: def, min, max, step, unit });
 const color = (key: string, label: string, def: string, showIf?: Field['showIf']): Field => ({ ...pick(key, label, COLORS, showIf), default: def }) as Field;
-const climate = pick('kind', 'Rasse', { temperate: 'Gemäßigt', warm: 'Warm', cold: 'Kalt' }), tame = (p: Record<string, PropValue>) => !!p.tame;
-const biomes = pick('kind', 'Kleidung', { plains: 'Ebene', desert: 'Wüste', jungle: 'Dschungel', savanna: 'Savanne', snow: 'Schnee', swamp: 'Sumpf', taiga: 'Taiga' });
+const LANDS = { temperate: 'Gemäßigt (Ebene, Wald)', warm: 'Warm (Wüste, Savanne, Dschungel)', cold: 'Kalt (Schnee, Taiga, Berge)' }, climate = pick('kind', 'Biom', LANDS), tame = (p: Record<string, PropValue>) => !!p.tame;
+const biomes = pick('kind', 'Biom', { plains: 'Ebene', desert: 'Wüste', jungle: 'Dschungel', savanna: 'Savanne', snow: 'Schnee', swamp: 'Sumpf', taiga: 'Taiga' });
 const job = pick('job', 'Beruf', { none: 'Arbeitslos', nitwit: 'Nichtsnutz', armorer: 'Rüstungsschmied', butcher: 'Fleischer', cartographer: 'Kartograf', cleric: 'Geistlicher', farmer: 'Bauer', fisherman: 'Fischer', fletcher: 'Pfeilmacher', leatherworker: 'Gerber', librarian: 'Bibliothekar', mason: 'Maurer', shepherd: 'Schäfer', toolsmith: 'Werkzeugschmied', weaponsmith: 'Waffenschmied' });
 const level: Field = { ...pick('level', 'Stufe', { 1: 'Neuling (Stein)', 2: 'Lehrling (Eisen)', 3: 'Geselle (Gold)', 4: 'Experte (Smaragd)', 5: 'Meister (Diamant)' }), showIf: (p) => p.job !== 'none' && p.job !== 'nitwit' } as Field;
 const llama = pick('kind', 'Farbe', { creamy: 'Creme', white: 'Weiß', brown: 'Braun', gray: 'Grau' }), chest = tick('chest', 'Trägt Kisten'), saddle = tick('saddle', 'Sattel'), sit = tick('sit', 'Sitzt'), sheared = tick('sheared', 'Geschoren');
@@ -21,16 +21,16 @@ const armor = (['head', 'chest', 'legs', 'feet'] as const).map((k, i) => pick(`a
 const PIECE: Record<string, string> = { head: 'helmet', chest: 'chestplate', legs: 'leggings', feet: 'boots' };
 
 const OPTIONS: Record<string, Field[]> = {
-  cow: [climate], pig: [climate, saddle], chicken: [climate], frog: [climate], zombie_nautilus: [pick('kind', 'Rasse', { temperate: 'Gemäßigt', warm: 'Warm' }), saddle, armorOf('nautilus')], nautilus: [saddle, armorOf('nautilus')],
+  cow: [climate], pig: [climate, saddle], chicken: [climate], frog: [climate], zombie_nautilus: [pick('kind', 'Biom', { temperate: 'Gemäßigt (normal)', warm: 'Warm (mit Korallen)' }), saddle, armorOf('nautilus')], nautilus: [saddle, armorOf('nautilus')],
   sheep: [color('color', 'Wolle', 'white'), sheared], bogged: [sheared, ...armor],
-  wolf: [pick('kind', 'Rasse', { pale: 'Blass', woods: 'Wald', ashen: 'Aschgrau', black: 'Schwarz', chestnut: 'Kastanie', rusty: 'Rostrot', snowy: 'Schneeweiß', spotted: 'Gefleckt', striped: 'Gestreift' }), sit, tick('tame', 'Zahm'), color('color', 'Halsband', 'red', tame), { ...tick('angry', 'Wütend'), showIf: (p) => !p.tame }, pick('coat', 'Rüstung', { '': 'Keine', wolf_armor: 'Wolfsrüstung' })],
+  wolf: [pick('kind', 'Rasse', { pale: 'Blass (Taiga)', woods: 'Waldwolf (Wald)', ashen: 'Aschgrau (verschneite Taiga)', black: 'Schwarz (Kiefern-Urtaiga)', chestnut: 'Kastanie (Fichten-Urtaiga)', rusty: 'Rostrot (lichter Dschungel)', snowy: 'Schneeweiß (Hain)', spotted: 'Gefleckt (Savannenhochebene)', striped: 'Gestreift (bewaldete Tafelberge)' }), sit, tick('tame', 'Zahm'), color('color', 'Halsband', 'red', tame), { ...tick('angry', 'Wütend'), showIf: (p) => !p.tame }, pick('coat', 'Rüstung', { '': 'Keine', wolf_armor: 'Wolfsrüstung' })],
   cat: [pick('kind', 'Rasse', { tabby: 'Getigert', black: 'Smoking', all_black: 'Schwarz', red: 'Rot', siamese: 'Siam', british_shorthair: 'Britisch Kurzhaar', calico: 'Glückskatze', persian: 'Perser', ragdoll: 'Ragdoll', white: 'Weiß', jellie: 'Jellie' }), sit, tick('tame', 'Zahm'), color('color', 'Halsband', 'red', tame)],
   axolotl: [pick('kind', 'Farbe', { lucy: 'Rosa', wild: 'Braun', gold: 'Gold', cyan: 'Türkis', blue: 'Blau (selten)' })], parrot: [pick('kind', 'Farbe', { red_blue: 'Rot', blue: 'Blau', green: 'Grün', yellow_blue: 'Türkis', grey: 'Grau' }), sit],
   llama: [llama, chest, wool('carpet', 'Teppich')], trader_llama: [llama, chest], donkey: [chest, saddle], mule: [chest, saddle],
   horse: [pick('kind', 'Farbe', { brown: 'Braun', white: 'Weiß', creamy: 'Creme', chestnut: 'Kastanie', black: 'Schwarz', gray: 'Grau', darkbrown: 'Dunkelbraun' }), pick('marks', 'Abzeichen', { '': 'Keine', white: 'Strümpfe und Blesse', whitefield: 'Große Flecken', whitedots: 'Weiße Punkte', blackdots: 'Schwarze Punkte' }), saddle, armorOf('horse')],
-  skeleton_horse: [saddle], zombie_horse: [saddle, armorOf('horse')], camel: [sit, saddle], camel_husk: [sit, saddle], strider: [saddle], happy_ghast: [wool('harness', 'Geschirr')],
-  rabbit: [pick('kind', 'Fell', { brown: 'Braun', white: 'Weiß', black: 'Schwarz', white_splotched: 'Schwarz-weiß', gold: 'Gold', salt: 'Salz und Pfeffer', caerbannog: 'Killerkaninchen', toast: 'Toast' })],
-  fox: [pick('kind', 'Fell', { '': 'Rot', snow: 'Weiß' }), sit, tick('sleep', 'Schläft')], mooshroom: [pick('kind', 'Farbe', { red: 'Rot', brown: 'Braun' })],
+  skeleton_horse: [saddle], zombie_horse: [saddle, armorOf('horse')], camel: [sit, saddle], camel_husk: [sit, saddle], strider: [tick('cold', 'Friert (nicht in Lava)'), saddle], creeper: [tick('charged', 'Geladen (Blitz)')], wither: [tick('shield', 'Schutzschild')], creaking: [tick('awake', 'Augen leuchten')], happy_ghast: [wool('harness', 'Geschirr')],
+  rabbit: [pick('kind', 'Fell', { brown: 'Braun', white: 'Weiß (Schneebiome)', black: 'Schwarz', white_splotched: 'Schwarz-weiß', gold: 'Gold (Wüste)', salt: 'Salz und Pfeffer', caerbannog: 'Killerkaninchen', toast: 'Toast' })],
+  fox: [pick('kind', 'Fell', { '': 'Rot (Taiga)', snow: 'Weiß (Schneebiome)' }), sit, tick('sleep', 'Schläft')], mooshroom: [pick('kind', 'Farbe', { red: 'Rot', brown: 'Braun' })],
   panda: [pick('kind', 'Wesen', { normal: 'Normal', brown: 'Braun', lazy: 'Faul', worried: 'Ängstlich', playful: 'Verspielt', weak: 'Schwach', aggressive: 'Aggressiv' })],
   tropical_fish: [pick('fish.shape', 'Muster', Object.fromEntries(['Kob', 'Sonnenstreif', 'Schnüffler', 'Flitzer', 'Salzling', 'Fleckling', 'Flosser', 'Streifling', 'Glitzerling', 'Blockfisch', 'Betty', 'Lehmfisch'].map((n, i) => [String(i), n]))), color('fish.base', 'Körper', 'orange'), color('fish.over', 'Musterfarbe', 'white')],
   villager: [biomes, job, level], zombie_villager: [biomes, job, level, ...armor], shulker: [pick('color', 'Farbe', { '': 'Natur', ...COLORS }), range('peek', 'Geöffnet', 0, 0, 1, 0.01)],
@@ -39,11 +39,11 @@ const OPTIONS: Record<string, Field[]> = {
   goat: [tick('left', 'Linkes Horn', true), tick('right', 'Rechtes Horn', true)], snow_golem: [tick('pumpkin', 'Kürbis', true)], iron_golem: [pick('health', 'Risse', { 100: 'Keine', 70: 'Wenige', 45: 'Mittel', 20: 'Viele' })], copper_golem: [pick('kind', 'Kupfer', { '': 'Neu', exposed: 'Angelaufen', weathered: 'Verwittert', oxidized: 'Oxidiert' })],
   armadillo: [tick('hide', 'Eingerollt')], bat: [tick('rest', 'Hängt')], turtle: [tick('egg', 'Trägt Eier')], end_crystal: [tick('base', 'Sockel', true)], cushion: [color('color', 'Farbe', 'red')],
   enderman: [pick('block', 'Trägt', { '': 'Nichts', grass_block: 'Grasblock', dirt: 'Erde', sand: 'Sand', pumpkin: 'Kürbis', melon: 'Melone', tnt: 'TNT', cactus: 'Kaktus', red_mushroom: 'Pilz', poppy: 'Mohn' })],
-  boat: [pick('wood', 'Holz', { oak: 'Eiche', spruce: 'Fichte', birch: 'Birke', jungle: 'Tropenholz', acacia: 'Akazie', dark_oak: 'Schwarzeiche', mangrove: 'Mangrove', cherry: 'Kirsche', pale_oak: 'Blasseiche', bamboo: 'Bambusfloß' }), tick('chest', 'Mit Kiste')],
+  boat: [pick('wood', 'Holz', { oak: 'Eiche', spruce: 'Fichte', birch: 'Birke', jungle: 'Tropenholz', acacia: 'Akazie', dark_oak: 'Schwarzeiche', mangrove: 'Mangrove', cherry: 'Kirsche', pale_oak: 'Blasseiche', poplar: 'Pappel', bamboo: 'Bambusfloß' }), tick('chest', 'Mit Kiste')],
 };
 for (const id of ['zombie', 'husk', 'drowned', 'frostbite', 'skeleton', 'stray', 'parched', 'wither_skeleton', 'piglin', 'piglin_brute', 'zombified_piglin']) OPTIONS[id] = armor;
 const YOUNG = new Set('cow pig chicken sheep wolf cat horse donkey mule camel llama trader_llama goat rabbit fox panda polar_bear mooshroom ocelot bee armadillo sniffer axolotl dolphin turtle squid glow_squid nautilus villager zombie drowned frostbite husk zombie_villager skeleton_horse zombie_horse piglin zombified_piglin hoglin zoglin strider happy_ghast'.split(' '));
-const STILL = /^(boat|.*minecart|end_crystal|tnt|trident|arrow|spectral_arrow|leash_knot|cushion)$/;
+const STILL = /^(boat|.*minecart|end_crystal|tnt|trident|arrow|spectral_arrow|leash_knot|cushion|evoker_fangs)$/;
 /** Felder für das Aussehen. */
 export const looksOf = (id: string): Field[] => [...(YOUNG.has(id) ? [tick('baby', 'Jungtier')] : []), ...(OPTIONS[id] ?? [])];
 /** Felder für die Bewegung. `named` = die Datei verrät, wie sich das Tier bewegt (ab Minecraft 26). */
@@ -87,3 +87,7 @@ export function newMob(id: string): Mob {
   return m;
 }
 export const valuesOf = (m: Mob, fields: Field[]): Record<string, PropValue> => Object.fromEntries(fields.map((f) => [f.key, getOption(m, f)]));
+
+/** Das Feld, nach dem sich die Arten eines Wesens unterscheiden: Biom, Rasse, Farbe, Holz … */
+export const kindsOf = (id: string): Extract<Field, { kind: 'choice' }> | undefined => looksOf(id).find((f): f is Extract<Field, { kind: 'choice' }> => f.kind === 'choice' && /^(kind|wood|color|fish\.shape|size|health|block)$/.test(f.key) && f.options.length > 1);
+export const canBeYoung = (id: string) => YOUNG.has(id);

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { SHORTCUTS } from '../core/shortcuts';
+import { useSettings } from '../core/settings';
+import { helpKeys } from '../core/shortcuts';
 import { useStore } from '../core/store';
 
 const STEPS: [string, string][] = [
@@ -7,17 +8,18 @@ const STEPS: [string, string][] = [
   ['Pose wählen', 'Figur anklicken und rechts eine Pose wählen. Ein zweiter Klick auf ein Körperteil wählt nur dieses, dann mit dem Gizmo drehen.'],
   ['Items und Modelle dazustellen', 'Figur auswählen und Item-PNG auf das Fenster ziehen, dann liegt es in der Hand. Auch .bbmodel-Dateien gehen, unter „Hängt an“ kommen sie an Hand, Kopf oder Rücken.'],
   ['Minecraft-Map laden', 'Eine .bp-, .schem-, .schematic- oder .litematic-Datei auf das Fenster ziehen. Oder unter „Hinzufügen“ > „Minecraft-Welt“ einen Bereich direkt aus einer Welt holen. Die Figur steht danach mitten im Gelände. Mit Minecraft-Dateien erscheinen auch Schilder mit Schrift, Banner, Rahmen, Rüstungsständer, Displays sowie Tiere, Monster und Dorfbewohner.'],
-  ['Tier hinzufügen', '„Hinzufügen“ > „Tier oder Monster“. Der erste Klick im Bild wählt das ganze Tier, der zweite das Körperteil. Rasse, Farbe, Rüstung und Bewegung stehen unter „Objekt“.'],
+  ['Tier hinzufügen', '„Hinzufügen“ > „Tier oder Monster“. Der erste Klick im Bild wählt das ganze Tier, der zweite das Körperteil. Rasse, Biom, Farbe, Rüstung und die Animationen stehen unter „Objekt“.'],
   ['Texturepack laden', 'Die ZIP-Datei auf das Fenster ziehen. Schematics, Tiere, Items, Pflanzen und Partikel nehmen dann seine Bilder. Mit dem Stern unter „Texturen“ wird ein Pack zum Standard und ist immer geladen.'],
   ['Zustände ändern', 'Item anklicken und darunter zum Beispiel „Voll gespannt“ wählen. Bei Bauten den Block zweimal anklicken: Dann lassen sich Risse vom Abbauen zeigen und seine Zustände ändern, etwa eine Tür öffnen.'],
   ['Landschaft bauen', 'Unter „Hinzufügen“ gibt es Blöcke, Pflanzen, Wasser, Wolken, Sonne, Lichtsäulen und 48 Effekte. Bei Blöcken eine Grundlage wählen, dann mit B in den Baumodus.'],
   ['Look und Hintergrund', 'Rechts unter „Umgebung“ Himmel, Verläufe und Formen wählen, unter „Look“ Stil, Linien, Nebel und Nebelwände.'],
+  ['Durch die Szene fliegen', 'Mit W, A, S, D wie in Minecraft, Leertaste nach oben, Umschalt nach unten. Gleichzeitig mit der Maus ziehen dreht den Blick. Tempo und Tasten stehen in den Einstellungen (Zahnrad oben rechts).'],
   ['Kamera einrichten', 'Mit C durch die Kamera schauen, dann ziehen und mit dem Mausrad fahren. Der Regler „FOV“ oben im Bild macht den Blick weiter oder enger. „Eigenes Fenster“ zeigt das Kamerabild auf dem zweiten Bildschirm.'],
   ['Bild exportieren', 'Oben rechts Größe und Qualität wählen und als PNG speichern.'],
 ];
 
 export function HelpDialog() {
-  const open = useStore((s) => s.dialog === 'help');
+  const open = useStore((s) => s.dialog === 'help'), keys = useSettings((s) => s.keys);
   const ref = useRef<HTMLDialogElement>(null);
   const close = () => useStore.getState().set({ dialog: null });
   useEffect(() => { if (open) ref.current?.showModal(); }, [open]);
@@ -25,13 +27,13 @@ export function HelpDialog() {
   return (
     <dialog ref={ref} className="help" aria-labelledby="help-title" onClose={close} onClick={(e) => { if (e.target === ref.current) ref.current?.close(); }}>
       <div className="help-body">
-        <header><h2 id="help-title">Hilfe</h2><button onClick={() => ref.current?.close()}>Schließen</button></header>
+        <header><h2 id="help-title">Hilfe</h2><span><button onClick={() => { close(); useStore.getState().set({ dialog: 'settings' }); }}>Tasten ändern</button> <button onClick={() => ref.current?.close()}>Schließen</button></span></header>
         <section>
-          <h3>In neun Schritten zum Bild</h3>
+          <h3>Schritt für Schritt zum Bild</h3>
           <ol>{STEPS.map(([title, text]) => <li key={title}><strong>{title}</strong> {text}</li>)}</ol>
         </section>
         <div className="help-keys">
-          {SHORTCUTS.map((g) => (
+          {helpKeys(keys).map((g) => (
             <section key={g.group}>
               <h3>{g.group}</h3>
               <dl>{g.keys.map(([k, text]) => <div key={k}><dt>{k}</dt><dd>{text}</dd></div>)}</dl>

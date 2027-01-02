@@ -29,9 +29,9 @@ export function ColorInput({ label, value, onChange, disabled }: { label: string
 
 const TICKS = 1000;
 /** Große Bereiche teilt der Regler ungleich auf: Kleine Werte bekommen viel Weg, damit sie sich genau treffen lassen. */
-export function sliderScale(min: number, max: number, def: number, step: number) {
+export function sliderScale(min: number, max: number, def: number, step: number, even = false) {
   const range = max - min, part = (def - min) / range;
-  const power = min < 0 || range / step <= 200 && part >= 0.1 ? 1 : Math.min(5, Math.max(1, part > 0 ? Math.log(part) / Math.log(0.4) : 2.5));
+  const power = even || min < 0 || range / step <= 200 && part >= 0.1 ? 1 : Math.min(5, Math.max(1, part > 0 ? Math.log(part) / Math.log(0.4) : 2.5));
   return {
     toSlider: (v: number) => Math.round(Math.pow(Math.min(1, Math.max(0, (v - min) / range)), 1 / power) * TICKS),
     toValue: (t: number) => Math.min(max, Math.max(min, Math.round((min + Math.pow(t / TICKS, power) * range) / step) * step)),
@@ -39,7 +39,7 @@ export function sliderScale(min: number, max: number, def: number, step: number)
 }
 
 export function NumberRow({ field: f, value, name, disabled, onChange }: { field: Extract<Field, { kind: 'number' }>; value: number; name: string; disabled: boolean; onChange: (v: number) => void }) {
-  const { beginDrag, endDrag } = useStore.getState(), scale = sliderScale(f.min, f.max, f.default, f.step), at = scale.toSlider(value);
+  const { beginDrag, endDrag } = useStore.getState(), scale = sliderScale(f.min, f.max, f.default, f.step, f.even), at = scale.toSlider(value);
   return (
     <div className="number-row">
       <input

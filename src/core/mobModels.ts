@@ -1,5 +1,6 @@
 import { JMap, JObject, JSet, Machine, Vec, type Cls, type Val } from './jvm';
 import { box, place, Pose, type Panel } from './shapes';
+import { openPanels } from './panels';
 import type { PixelImage } from './pixels';
 
 /** Ein Quader eines Körperteils, in Pixeln. `faces` fehlt, wenn alle Seiten sichtbar sind. */
@@ -66,7 +67,7 @@ export function layerPanels(layer: Layer, image: PixelImage, at: Pose, { grow = 
   const out: Panel[] = [], walk = (p: Part, pose: Pose, draw: boolean) => {
     if (p.hidden) return;
     const here = poseOf(p, pose);
-    if (draw) for (const c of p.cubes) out.push(...place(cubePanels(layer, c, image, grow), here));
+    if (draw) for (const c of p.cubes) out.push(...openPanels(place(cubePanels(layer, c, image, grow), here)));
     for (const [k, v] of Object.entries(p.kids)) walk(v, here, draw || (only?.test(k) ?? true));
   };
   walk(layer.root, at, !only);
@@ -137,6 +138,8 @@ export class MobModels {
         return part;
       })).catch((e) => { console.warn(`Haltung von ${key} nicht lesbar`, e instanceof Error ? e.message : e); return null; });
       this.posed.set(id, p);
+      // Ein Schieberegler fragt viele Zeitpunkte ab; die ältesten fallen weg.
+      if (this.posed.size > 600) this.posed.delete(this.posed.keys().next().value!);
     }
     return p;
   }
@@ -150,6 +153,11 @@ export class MobModels {
   }
   private async value(o: JObject, name: string, v: State[string]): Promise<Val> {
     if (v === 'start') { const a = o.f[name]; if (a instanceof JObject) await this.machine.virtual(a, 'start', '(I)V', [0]); return a; }
+    if (v === '%swing') {
+      // Ein Schlag mit der Haupthand, sechs Ticks lang
+      const swing = 'net/minecraft/world/entity/LivingEntity$SwingDescription', kind = 'net/minecraft/world/item/component/SwingAnimation', hand = 'net/minecraft/world/InteractionHand';
+      return this.machine.make(swing, `(L${hand};L${kind};I)V`, [await this.machine.constantOf(hand, 'MAIN_HAND'), await this.machine.constantOf(kind, 'DEFAULT'), 6]);
+    }
     if (typeof v !== 'string' || v[0] !== '@') return v;
     for (let k: Cls | null = o.c; k; k = k.parent ? await this.machine.classOf(k.parent) : null) {
       const type = k.fields.find((f) => f.name === name)?.desc.match(/^L(.+);$/)?.[1];
