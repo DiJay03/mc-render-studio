@@ -8,6 +8,7 @@ import { addNode } from './fromPack';
 import { showMobs } from './mobs';
 import { pickPack } from './packs';
 import { useStore } from '../core/store';
+import { openMenu } from './contextMenu';
 import { Icon, nodeIcon } from './icons';
 
 type Drop = { id: string; zone: 'before' | 'inside' | 'after' } | null;
@@ -64,6 +65,7 @@ export function Outliner() {
         <div
           className="tree" role="tree" aria-label="Objekte"
           onClick={(e) => { if (e.target === e.currentTarget) useStore.getState().select([]); }}
+          onContextMenu={(e) => { if (e.target !== e.currentTarget) return; e.preventDefault(); useStore.getState().select([]); openMenu({ x: e.clientX, y: e.clientY, id: null, point: null, block: null }); }}
           onDragOver={(e) => { if (e.dataTransfer.types.includes(DRAG_TYPE)) e.preventDefault(); }}
           onDrop={(e) => {
             if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
@@ -171,6 +173,13 @@ function Item({ id, depth }: { id: string; depth: number }) {
         data-drop={drop?.id === id ? drop.zone : undefined} data-hidden={!node.visible || undefined}
         style={{ paddingLeft: 6 + depth * 14 }} draggable={renaming !== id && !isBone}
         onClick={onClick} onDoubleClick={() => { if (!isBone) setRenaming(id); }}
+        onContextMenu={(e) => {
+          if (renaming === id) return;
+          e.preventDefault();
+          if (!selected) select([id]);
+          useStore.getState().set({ cell: null });
+          openMenu({ x: e.clientX, y: e.clientY, id, point: null, block: null });
+        }}
         onDragStart={(e) => {
           if (!selected) select([id]);
           e.dataTransfer.setData(DRAG_TYPE, id);

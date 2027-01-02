@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildFace, BUILTIN_EXPRESSIONS, detectFace, expressionOf, FACE_FIELDS, facePreview, frontColors, mirrorExpression, inkFor, paintCells, readExpressions, skinFaceColors, strokeCells } from '../src/core/face';
+import { buildFace, BUILTIN_EXPRESSIONS, detectFace, drawingOf, expressionOf, eyeCells, FACE_FIELDS, facePreview, frontColors, inkFor, mirrorExpression, paintCells, readExpressions, skinFaceColors, strokeCells } from '../src/core/face';
 import { insertCharacter } from '../src/core/character';
 import { emptyDoc } from '../src/core/doc';
 import { buildPart } from '../src/core/partGeometry';
@@ -31,6 +31,19 @@ const BLANK = '.'.repeat(1024);
 const css = (h: string) => rgb(h).join();
 
 describe('Mimik', () => {
+  it('geschlossene Augen: Lid in dunklerer Haut mit Wimpern an der Unterkante', () => {
+    const skin = skinOf(P, PLAIN), map = detectFace(frontColors(skin, true)), cells = eyeCells(map, 0);
+    expect(cells).toHaveLength(32);
+    const faceDraw = paintCells(drawingOf({}), cells, 'l'), f = buildFace(skin, '3d', props({ faceDraw }))!;
+    const [lid, lash, skinTone, open] = [f.at(1.5, 4.3), f.at(1.5, 4.9), f.at(3.5, 4.3), f.at(6.5, 4.5)].map((c) => c.color.reduce((a, b) => a + b));
+    expect(lash).toBeLessThan(lid);
+    expect(lid).toBeLessThan(skinTone);
+    expect(open).toBe(255 * 3);
+    // Spiegeln, Speichern und Radieren gehen wie bei jeder anderen Farbe.
+    expect(mirrorExpression(props({ faceDraw })).faceDraw).toBe(paintCells(drawingOf({}), eyeCells(map, 1), 'l'));
+    expect(readExpressions([{ name: 'x', value: { faceDraw } }])[0].value.faceDraw).toBe(faceDraw);
+    expect(paintCells(faceDraw, cells, '.')).toBe('');
+  });
   it('findet Augen und Mund', () => {
     expect(detectFace(frontColors(defaultSkin(), true)).match(/.{8}/g)!.slice(4)).toEqual(['.wp..pw.', '........', '..mmmm..', '........']);
     expect(detectFace(frontColors(skinOf(P, PLAIN), true)).slice(32, 40)).toBe('.wp..pw.');

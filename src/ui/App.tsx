@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react';
+import { ContextMenu } from './ContextMenu';
 import { GalleryDialog } from './Gallery';
 import { MobDialog } from './mobs';
 import { WorldDialog } from './WorldDialog';
@@ -44,6 +45,7 @@ export function App() {
         <Inspector key={active} />
       </aside>
       {home && <StartPage />}
+      <ContextMenu />
       <CloseDialog />
       <HelpDialog />
       <SettingsDialog />

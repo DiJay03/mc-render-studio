@@ -4,7 +4,7 @@ Lokaler 3D-Editor und Renderer für Minecraft-Szenen. Version 2.0.
 
 ## Windows-Programm
 
-`MC-Render-Studio-Setup-2.15.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
+`MC-Render-Studio-Setup-2.16.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
 
 - **„Der Computer wurde durch Windows geschützt“:** Das Programm ist nicht signiert, deshalb kennt Windows es nicht. „Weitere Informationen“ > „Trotzdem ausführen“.
 - **Bisher im Browser gearbeitet?** Projektdateien lassen sich normal öffnen. Eigene Posen, Looks und Kameras im Browser über „Exportieren“ sichern und im Programm importieren.
@@ -58,6 +58,7 @@ Empfohlen sind Chrome oder Edge: Dort speichert Strg+S direkt in die geöffnete 
 | V | Hilfslinien aus/an |
 | Ziffernblock 1, Ziffernblock 3, Ziffernblock 7 | Vorne, Seite, Oben |
 | Klick, Umschalt+Klick | Auswählen, Auswahl erweitern |
+| Rechtsklick | Menü mit allem, was mit dem Objekt geht |
 | Strg+A, Esc | Alles auswählen, Auswahl aufheben |
 | Q, G, R, E | Auswählen, Verschieben, Drehen, Skalieren |
 | Pfeiltasten, Bild auf/ab | Auswahl um einen Einrast-Schritt schieben |
@@ -67,6 +68,7 @@ Empfohlen sind Chrome oder Edge: Dort speichert Strg+S direkt in die geöffnete 
 | Klick | Block setzen, entfernen oder ersetzen |
 | Umschalt+Klick | Block entfernen |
 | Strg+Z, Strg+Y | Rückgängig, Wiederholen |
+| Strg+C, Strg+X, Strg+V | Kopieren, Ausschneiden, Einfügen, auch in ein anderes Projekt |
 | Strg+D, Strg+G, Entf | Duplizieren, Gruppieren, Löschen |
 | H, F2 | Aus-/Einblenden, Umbenennen |
 | Strg+S, Strg+Umschalt+S, Strg+O | Speichern, Speichern unter, Öffnen |
@@ -80,6 +82,18 @@ Objekte lassen sich in der Szene-Liste per Drag & Drop ineinander hängen und be
 Zahlenfelder: klicken zum Tippen, waagerecht ziehen zum Verändern (Umschalt = fein).
 
 Regler: ziehen, mit den Pfeiltasten in kleinen Schritten ändern, Doppelklick stellt den Standardwert ein. Daneben die Zahl anklicken und eintippen. Bei Farben geht das auch mit dem Farbwert, zum Beispiel `#FF8800`.
+
+### Rechtsklick-Menü
+
+Rechtsklick auf ein Objekt in der 3D-Ansicht oder in der Szene-Liste. Rechts ziehen verschiebt weiter die Ansicht.
+
+- **Kopieren, Ausschneiden, Einfügen:** auch in ein anderes offenes Projekt. Ein Hut oder Schwert kommt an dasselbe Körperteil der ausgewählten Figur. Rechtsklick auf den Boden und „Hier einfügen“ setzt das Objekt genau dorthin.
+- **Auf den Boden stellen:** setzt das Objekt auf das, was darunter liegt, zum Beispiel auf die Blöcke einer Map.
+- **Zur Kamera drehen, Kamera darauf richten, Hier scharfstellen:** gelten für die Render-Kamera.
+- **Pose kopieren, Pose einfügen:** überträgt die Haltung von einer Figur auf eine andere.
+- **Nur das zeigen, Alles einblenden:** blendet den Rest der Szene aus und wieder ein. Licht und Kameras bleiben.
+- **Bei Bauten:** den angeklickten Block entfernen oder mit ihm weiterbauen.
+- **Außerdem:** Umbenennen, Gruppieren, Gruppe auflösen, Drehung und Größe zurücksetzen, Sperren, Entfernen. Gezeigt wird nur, was gerade passt.
 
 ### Fliegen und eigene Tasten
 
@@ -147,6 +161,7 @@ Regler: ziehen, mit den Pfeiltasten in kleinen Schritten ändern, Doppelklick st
 - **Mimik:** Figur oder Kopf auswählen und unter „Mimik-Presets“ einen Ausdruck anklicken. Die kleinen Bilder zeigen ihn mit dem Skin dieser Figur. Augen und Mund lassen sich darunter einstellen, rechts und links sind die Seiten der Figur.
   Augenfarbe, Augenweiß, Hautton der Lider und Mund kommen aus dem Skin. Andere Farben gibt es unter „Gesichtsfarben“ > „Eigene Farben“.
 - **Eigene Mimik:** Unter „Eigene Mimik“ Farbe wählen und direkt ins Gesicht malen. Der Pinsel ist einen ganzen, halben oder viertel Skin-Pixel groß, die rechte Maustaste radiert. „Mimik speichern“ legt den Ausdruck als Preset ab, auch für andere Figuren und Projekte.
+- **Augen schließen:** „Auge zu“ malt ein geschlossenes Lid mit Wimpern über das linke, rechte oder beide Augen, noch ein Klick öffnet es. Mit dem Pinsel „Lid (zu)“ geht es auch frei von Hand, zum Beispiel nur halb.
   Die Malfarben sind Vorschläge aus dem Skin. Unter „Farbe“ lässt sich jede andere einstellen, schon Gemaltes behält seine.
   Erkennt das Programm Augen oder Mund falsch, unter „Augen und Mund im Skin“ wählen, was es ist, und die Pixel im Gesicht anklicken.
 - **Rüstung:** Figur auswählen, dann unter „Rüstung“ einen ganzen Satz anziehen oder Helm, Brustpanzer, Hose und Stiefel einzeln wählen: Leder, Kette, Kupfer, Eisen, Gold, Diamant, Netherit, dazu der Schildkrötenpanzer als Helm. Sie bewegt und biegt sich mit.

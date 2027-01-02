@@ -1,4 +1,4 @@
-import { bonesOf, insertCharacter } from './character';
+import { bonesOf, characterOf, insertCharacter } from './character';
 import { parseBbmodel, insertModel } from './bbmodel';
 import { emptyDoc, flatten, insertNode, moveNodes, updateNode, withImage, type Doc } from './doc';
 import { createNode, type SceneNode, type Vec3 } from './nodes';
@@ -46,6 +46,9 @@ export function insertHero(doc: Doc, over: Partial<SceneNode> = {}): { doc: Doc;
 }
 
 const wearsHero = (doc: Doc, id: string) => doc.assets[doc.nodes[id].props.skin as string]?.data === HERO.data;
+
+/** Ausrüstung an einer Figur, die gerade Blockbound trägt */
+export const isHeroGear = (doc: Doc, id: string) => { const up = doc.nodes[id].parent, figure = up && characterOf(doc, up); return !!figure && wearsHero(doc, figure.id); };
 
 /** Zieht einer Figur einen Skin an; `skin` null = der schlichte eingebaute.
  *  Hut und Rucksack gehören zu Blockbound: Bei anderen Skins sind sie ausgeblendet. */

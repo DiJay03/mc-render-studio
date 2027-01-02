@@ -368,3 +368,12 @@ input[type="range"]:hover:not(:disabled)::-webkit-slider-thumb { background: #ff
 .kinds { align-items: center; }
 .kinds button .icon { transform: rotate(180deg); }
 .kinds .check { display: inline-flex; align-items: center; gap: 6px; }
+.menu-list.context { position: fixed; right: auto; z-index: 40; min-width: 230px; max-height: calc(100vh - 8px); overflow-y: auto; gap: 0; border: 1px solid var(--hover); outline: none; }
+.menu-list.context .menu-title { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: 4px; }
+.menu-list.context > div { display: flex; flex-direction: column; padding: 3px 0; border-top: 1px solid var(--hover); }
+.menu-list.context button { justify-content: flex-start; gap: 8px; height: 25px; padding: 0 8px; }
+.menu-list.context button:focus-visible { background: var(--hover); outline: none; }
+.menu-list.context .menu-icon { width: 16px; display: grid; place-items: center; color: var(--muted); }
+.menu-list.context kbd { margin-left: auto; padding-left: 20px; background: none; border: 0; color: var(--muted); font: inherit; font-size: 11px; }
+.menu-list.context [data-danger] { color: #ff8a80; }
+.menu-list.context [data-danger] .menu-icon { color: inherit; }

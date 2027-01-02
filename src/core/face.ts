@@ -31,13 +31,13 @@ export const COLOR_FIELDS: Field[] = [
 /** So viele Felder hat das Malfeld je Seite; ein Feld ist ein viertel Skin-Pixel. */
 export const DRAW_SIZE = 32;
 const BLANK = '.'.repeat(DRAW_SIZE * DRAW_SIZE);
-/** Ein Zeichen je Feld: `s` Haut, `w` Augenweiß, `p` Pupille, `m` Mund, `h` Haare, `A`–`Z` eigene Farbe aus `faceInks`, `.` nicht bemalt. Leer = nichts gemalt. */
+/** Ein Zeichen je Feld: `s` Haut, `w` Augenweiß, `p` Pupille, `m` Mund, `h` Haare, `l` geschlossenes Lid, `A`–`Z` eigene Farbe aus `faceInks`, `.` nicht bemalt. Leer = nichts gemalt. */
 const DRAW: Field = { key: 'faceDraw', label: 'Gemaltes', kind: 'text', default: '', max: BLANK.length, showIf: () => false };
 /** Eigene Farben zum Malen, durch Kommas getrennt. */
 const INKS: Field = { key: 'faceInks', label: 'Malfarben', kind: 'text', default: '', max: 26 * 8, showIf: () => false };
 /** Bis Version 2.2 war das Feld halb so fein. */
 const readDrawing = (v: unknown): string => {
-  if (typeof v !== 'string' || !/^[.swpmhA-Z]+$/.test(v)) return '';
+  if (typeof v !== 'string' || !/^[.swpmhlA-Z]+$/.test(v)) return '';
   if (v.length === BLANK.length) return v === BLANK ? '' : v;
   return v.length === 256 ? Array.from({ length: BLANK.length }, (_, i) => v[(i >> 6) * 16 + ((i % DRAW_SIZE) >> 1)]).join('') : '';
 };
@@ -50,6 +50,12 @@ export const paintCells = (drawing: string, cells: number[], ch: string) => {
   for (const i of cells) if (i >= 0 && i < out.length) out[i] = ch;
   return out.every((c) => c === '.') ? '' : out.join('');
 };
+/** Felder über den Augen einer Seite (0 = im Bild links, also ihr rechtes), so wie sie im Skin liegen. */
+export const eyeCells = (map: string, side: 0 | 1): number[] => [...map].flatMap((ch, i) => ((ch === 'w' || ch === 'p') && (i % 8 > 3 ? 1 : 0) === side
+  ? Array.from({ length: 16 }, (_, n) => ((i >> 3) * 4 + (n >> 2)) * DRAW_SIZE + (i % 8) * 4 + (n % 4)) : []));
+/** Ein geschlossenes Lid ist etwas dunkler als die Haut ringsum, unten liegen die Wimpern. */
+const lidTone = (c: RGB, lash = false): RGB => c.map((v, i) => v * (lash ? [0.5, 0.42, 0.4][i] : [0.9, 0.86, 0.84][i]));
+export const lidColor = (skin: string) => hex(lidTone(rgb(skin)));
 /** Felder eines Pinselstrichs von `from` nach `to`, in Einheiten des Pinsels (1, 2 oder 4 Felder breit), ohne Lücken. */
 export function strokeCells(from: [number, number], to: [number, number], brush: number): number[] {
   const steps = Math.max(1, Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1])), out = new Set<number>();
@@ -304,12 +310,13 @@ export function buildFace(skin: SkinPixels, overlay: OverlayMode, props: Props):
 
   const drawing = readDrawing(e.faceDraw);
   if (drawing) {
-    const inks: Record<string, Shape['paint']> = { s: skinAt, w: () => ({ color: white ?? pal.white }), p: () => ({ color: iris ?? pal.iris }), m: () => ({ color: custom('faceMouth') ?? pal.mouth }), h: () => ({ color: custom('faceHair') ?? pal.hair }) };
+    const inks: Record<string, Shape['paint']> = { s: skinAt, w: () => ({ color: white ?? pal.white }), p: () => ({ color: iris ?? pal.iris }), m: () => ({ color: custom('faceMouth') ?? pal.mouth }), h: () => ({ color: custom('faceHair') ?? pal.hair }), l: (x, y) => ({ color: lidTone(skinAt(x, y).color) }), _: (x, y) => ({ color: lidTone(skinAt(x, y).color, true) }) };
+    const kind = (i: number) => (drawing[i] === 'l' && drawing[i + DRAW_SIZE] !== 'l' ? '_' : drawing[i]);
     inksOf(e).forEach((c, i) => { const own = rgb(c); inks[String.fromCharCode(65 + i)] = () => ({ color: own }); });
     // Gleiche Felder nebeneinander werden ein Rechteck.
     for (let i = 0; i < drawing.length; ) {
-      const ch = drawing[i], row = Math.floor(i / DRAW_SIZE), from = i;
-      while (i < (row + 1) * DRAW_SIZE && drawing[i] === ch) i++;
+      const ch = kind(i), row = Math.floor(i / DRAW_SIZE), from = i;
+      while (i < (row + 1) * DRAW_SIZE && kind(i) === ch) i++;
       if (ch !== '.' && inks[ch]) add((from % DRAW_SIZE) / 4, (i - row * DRAW_SIZE) / 4, row / 4, (row + 1) / 4, inks[ch], true);
     }
   }

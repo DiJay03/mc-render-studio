@@ -32,7 +32,8 @@ import { col, flag, HELPER, noRaycast, num, Outline, Pixels, SELECT, Sprites, UN
 import { Blocks, Clouds, Effect, Moon, Plants, Shaft, Water } from './Scenery';
 import { driftSprites } from '../core/effects';
 import { useFrames } from '../ui/packs';
-import { gizmo, sceneObjects } from './shared';
+import { openMenu } from '../ui/contextMenu';
+import { gizmo, looking, sceneObjects } from './shared';
 
 export function NodeView({ id, locked = false }: { id: string; locked?: boolean }) {
   const node = useStore((s) => s.doc.nodes[id]);
@@ -76,9 +77,26 @@ export function NodeView({ id, locked = false }: { id: string; locked?: boolean 
     }
   };
 
+  const onContextMenu = (e: ThreeEvent<MouseEvent>) => {
+    // Rechts ziehen verschiebt die Ansicht.
+    if (e.delta > 4 || looking.on) return;
+    const state = useStore.getState(), { doc, selection } = state, { clientX: x, clientY: y } = e.nativeEvent;
+    if (state.building || state.pickFocus) return e.stopPropagation();
+    e.stopPropagation();
+    const last = selection[selection.length - 1];
+    if (gizmo.hovered && last) return openMenu({ x, y, id: last, point: null, block: null });
+    // Was schon ausgewählt ist, bleibt es. Ein Hut auf einer ausgewählten Figur ist aber ein eigenes Objekt.
+    const whole = pick(doc, id, undefined), path: string[] = [];
+    for (let n: string | null = id; n; n = n === whole ? null : doc.nodes[n].parent) if (n === id || n === whole || node.type !== 'bone') path.push(n);
+    const kept = path.find((p) => selection.includes(p)), hit = kept ?? pick(doc, id, last);
+    if (!kept) state.select([hit]);
+    state.set({ cell: null });
+    openMenu({ x, y, id: hit, point: e.point.clone(), block: node.type === 'blocks' ? cellUnder(doc, id, e) : null });
+  };
+
   return (
     <group ref={ref} position={node.position.map((v, i) => v * joint[i]) as Vec3} rotation={[...toRad(node.rotation), EULER_ORDER]} scale={bone ? 1 : node.scale}>
-      <group onClick={isLocked && !picking ? undefined : onClick}>
+      <group onClick={isLocked && !picking ? undefined : onClick} onContextMenu={isLocked ? undefined : onContextMenu}>
         <NodeShape node={node} selected={selected} />
       </group>
       <group position={bend.position} rotation-x={bend.angle}>

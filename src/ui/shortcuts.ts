@@ -6,6 +6,7 @@ import { stage } from '../render/stage';
 import { useSettings } from '../core/settings';
 import { actionFor, comboOf, isMove, type ActionId, type Move } from '../core/shortcuts';
 import { stepTab, useTabs } from '../core/tabs';
+import { copy, cut, paste } from './objectActions';
 import { closeTab, newProject, openProject, saveProject } from './files';
 
 export const isTyping = (t: EventTarget | null) =>
@@ -33,7 +34,7 @@ const RUN: Record<Exclude<ActionId, Move>, (s: ReturnType<typeof useStore.getSta
   'tool.select': (s) => s.set({ tool: 'select' }), 'tool.translate': (s) => s.set({ tool: 'translate' }), 'tool.rotate': (s) => s.set({ tool: 'rotate' }), 'tool.scale': (s) => s.set({ tool: 'scale' }),
   space: (s) => s.set({ space: s.space === 'world' ? 'local' : 'world' }),
   build: (s) => { const id = s.selection[s.selection.length - 1]; if (s.doc.nodes[id]?.type === 'blocks' && !isLocked(s.doc, id)) s.set({ building: s.building ? null : id }); },
-  undo: (s) => s.undo(), redo: (s) => s.redo(), duplicate: (s) => s.duplicateSelected(), group: (s) => s.groupSelected(), delete: (s) => s.removeSelected(),
+  undo: (s) => s.undo(), redo: (s) => s.redo(), copy: () => void copy(), cut: () => cut(), paste: () => paste(), duplicate: (s) => s.duplicateSelected(), group: (s) => s.groupSelected(), delete: (s) => s.removeSelected(),
   hide: ({ selection, doc, apply }) => {
     if (!selection.length) return;
     const visible = !selection.some((id) => doc.nodes[id].visible);
@@ -64,6 +65,8 @@ export function useShortcuts() {
       if (s.dragBase) { if (ctrl) e.preventDefault(); return; }
       if (ctrl && e.key === 'Tab') return run(() => stepTab(e.shiftKey ? -1 : 1));
       const id = actionFor(useSettings.getState().keys, comboOf(e));
+      // Markierter Text, etwa eine Fehlermeldung, lässt sich weiter kopieren.
+      if (id === 'copy' && String(window.getSelection())) return;
       if (id && !isMove(id)) {
         // Auf der Startseite gehören alle anderen Kürzel zu einem Projekt, das man nicht sieht.
         if (home && !ANYWHERE.includes(id)) return;

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { updateNode } from '../core/doc';
-import { BUILTIN_EXPRESSIONS, COLOR_FIELDS, drawingOf, expressionOf, EYE_FIELDS, DRAW_SIZE, faceMapOf, facePreview, frontColors, inkFor, inksOf, mirrorExpression, MOUTH_FIELDS, paintCells, readExpressions, skinFaceColors, strokeCells, type Expression } from '../core/face';
+import { BUILTIN_EXPRESSIONS, COLOR_FIELDS, drawingOf, expressionOf, EYE_FIELDS, eyeCells, lidColor, DRAW_SIZE, faceMapOf, facePreview, frontColors, inkFor, inksOf, mirrorExpression, MOUTH_FIELDS, paintCells, readExpressions, skinFaceColors, strokeCells, type Expression } from '../core/face';
 import type { Field, PropValue, SceneNode } from '../core/nodes';
 import type { OverlayMode, SkinPixels } from '../core/skin';
 import { useStore } from '../core/store';
@@ -11,7 +11,7 @@ import { useSkin } from './skins';
 
 const KINDS = [['w', 'Augenweiß'], ['p', 'Pupille'], ['m', 'Mund'], ['.', 'Nichts']] as const;
 const nameOf = (ch: string) => KINDS.find(([c]) => c === ch)![1];
-const INKS = [['s', 'Haut', 'faceSkin'], ['w', 'Augenweiß', 'faceWhite'], ['p', 'Pupille', 'faceIris'], ['m', 'Mund', 'faceMouth'], ['h', 'Haare', 'faceHair']] as const;
+const INKS = [['s', 'Haut', 'faceSkin'], ['w', 'Augenweiß', 'faceWhite'], ['p', 'Pupille', 'faceIris'], ['m', 'Mund', 'faceMouth'], ['h', 'Haare', 'faceHair'], ['l', 'Lid (zu)', 'faceSkin']] as const;
 const BRUSHES = [[4, '1'], [2, '½'], [1, '¼']] as const;
 
 function Preview({ skin, overlay, props, size, className }: { skin: SkinPixels; overlay: OverlayMode; props: SceneNode['props']; size: number; className?: string }) {
@@ -55,12 +55,17 @@ export function FacePanel({ figure, locked }: { figure: SceneNode; locked: boole
   const own = inksOf(p), slot = /^[A-Z]$/.test(picked) ? picked.charCodeAt(0) - 65 : -1;
   // Ein anderes Preset kann weniger eigene Farben haben.
   const ink = slot >= own.length ? 'm' : picked;
-  const suggested = (c: string) => { const key = INKS.find(([k]) => k === c)?.[2]; return key ? (p.faceOwn ? p[key] as string : found[key]) : ''; };
+  const suggested = (c: string) => { const key = INKS.find(([k]) => k === c)?.[2]; const tone = key ? (p.faceOwn ? p[key] as string : found[key]) : ''; return c === 'l' ? lidColor(tone) : tone; };
   const pickColor = (c: string) => {
     const place = inkFor(now(), c, ink);
     if (!place) return alert('Es sind schon 26 eigene Farben im Gesicht. Bitte eine davon weiterverwenden.');
     setProp(figure.id, 'faceInks', place.faceInks);
     setInk(place.ch);
+  };
+  const drawing = drawingOf(p), eyes = ([0, 1] as const).map((side) => eyeCells(map, side)), shut = eyes.map((cells) => cells.length > 0 && cells.every((i) => drawing[i] === 'l'));
+  const close = (sides: number[]) => {
+    const all = sides.every((s) => shut[s]);
+    patch({ faceDraw: sides.reduce((d, s) => paintCells(d || drawingOf({}), all ? eyes[s].filter((i) => d[i] === 'l') : eyes[s], all ? '.' : 'l'), drawing) });
   };
   const stop = () => { if (last.current) { last.current = null; endDrag(); } };
 
@@ -87,6 +92,9 @@ export function FacePanel({ figure, locked }: { figure: SceneNode; locked: boole
             {INKS.map(([c, label]) => <button key={c} aria-pressed={ink === c} disabled={locked} onClick={() => setInk(c)}><i className="ink" style={{ background: suggested(c) }} />{label}</button>)}
             <button aria-pressed={ink === '.'} disabled={locked} onClick={() => setInk('.')}>Radierer</button>
           </div>
+          <Row label="Auge zu"><div className="segmented fill" role="group" aria-label="Augen schließen">
+            {([['Links', [0]], ['Beide', [0, 1]], ['Rechts', [1]]] as const).map(([label, sides]) => <button key={label} title="Malt ein geschlossenes Lid über das Auge, noch ein Klick öffnet es. Links und rechts wie im Bild." aria-label={`Auge zu: ${label}`} aria-pressed={sides.every((s) => shut[s])} disabled={locked || sides.some((s) => !eyes[s].length)} onClick={() => close([...sides])}>{label}</button>)}
+          </div></Row>
           {ink !== '.' && <Row label="Farbe"><ColorInput label="Malfarbe" value={suggested(ink) || own[slot]} disabled={locked} onChange={pickColor} /></Row>}
           {own.length > 0 && <div className="chips swatches" role="group" aria-label="Eigene Malfarben">
             {own.map((c, i) => { const ch = String.fromCharCode(65 + i); return <button key={ch} aria-pressed={ink === ch} aria-label={`Eigene Farbe ${c.toUpperCase()}`} title={c.toUpperCase()} disabled={locked} onClick={() => setInk(ch)}><i className="ink" style={{ background: c }} /></button>; })}

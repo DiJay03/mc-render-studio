@@ -3,7 +3,7 @@ export interface Action { id: ActionId; group: string; label: string; keys: stri
 /** Werden gehalten statt gedrückt und gehen deshalb nur als einzelne Taste. */
 export const MOVES = ['fly.forward', 'fly.back', 'fly.left', 'fly.right', 'fly.up', 'fly.down'] as const;
 export type Move = (typeof MOVES)[number];
-type Plain = 'tool.select' | 'tool.translate' | 'tool.rotate' | 'tool.scale' | 'space' | 'delete' | 'duplicate' | 'group' | 'hide' | 'rename' | 'all' | 'build'
+type Plain = 'tool.select' | 'tool.translate' | 'tool.rotate' | 'tool.scale' | 'space' | 'delete' | 'copy' | 'cut' | 'paste' | 'duplicate' | 'group' | 'hide' | 'rename' | 'all' | 'build'
   | 'focus' | 'camera' | 'render' | 'preview' | 'front' | 'side' | 'top' | 'undo' | 'redo' | 'save' | 'saveAs' | 'open' | 'new' | 'close' | 'export' | 'help' | 'settings';
 export type ActionId = Move | Plain;
 
@@ -16,7 +16,7 @@ export const ACTIONS: Action[] = [
     ['tool.select', 'Auswählen', 'Q'], ['tool.translate', 'Verschieben', 'G'], ['tool.rotate', 'Drehen', 'R'], ['tool.scale', 'Skalieren', 'E'], ['space', 'Achsen global/lokal', 'L'], ['build', 'Baumodus an/aus', 'B'],
   ]),
   ...list('Bearbeiten', [
-    ['undo', 'Rückgängig', 'Ctrl+Z'], ['redo', 'Wiederholen', 'Ctrl+Y', 'Ctrl+Shift+Z'], ['duplicate', 'Duplizieren', 'Ctrl+D'], ['group', 'Gruppieren', 'Ctrl+G'], ['delete', 'Löschen', 'Delete', 'Backspace', 'X'],
+    ['undo', 'Rückgängig', 'Ctrl+Z'], ['redo', 'Wiederholen', 'Ctrl+Y', 'Ctrl+Shift+Z'], ['copy', 'Kopieren', 'Ctrl+C'], ['cut', 'Ausschneiden', 'Ctrl+X'], ['paste', 'Einfügen', 'Ctrl+V'], ['duplicate', 'Duplizieren', 'Ctrl+D'], ['group', 'Gruppieren', 'Ctrl+G'], ['delete', 'Löschen', 'Delete', 'Backspace', 'X'],
     ['hide', 'Aus-/Einblenden', 'H'], ['rename', 'Umbenennen', 'F2'], ['all', 'Alles auswählen', 'Ctrl+A'],
   ]),
   ...list('Ansicht', [
@@ -82,11 +82,11 @@ const HELP: { group: string; keys: [string, string][] }[] = [
     ['{focus}', 'Auswahl fokussieren'], ['{camera}', 'Kamera-Ansicht an/aus'], ['{render}', 'Render-Vorschau an/aus'], ['{preview}', 'Hilfslinien aus/an'], ['{front}, {side}, {top}', 'Vorne, Seite, Oben'],
   ] },
   { group: 'Auswählen und bewegen', keys: [
-    ['Klick, Umschalt+Klick', 'Auswählen, Auswahl erweitern'], ['{all}, Esc', 'Alles auswählen, Auswahl aufheben'], ['{tool.select}, {tool.translate}, {tool.rotate}, {tool.scale}', 'Auswählen, Verschieben, Drehen, Skalieren'],
+    ['Klick, Umschalt+Klick', 'Auswählen, Auswahl erweitern'], ['Rechtsklick', 'Menü mit allem, was mit dem Objekt geht'], ['{all}, Esc', 'Alles auswählen, Auswahl aufheben'], ['{tool.select}, {tool.translate}, {tool.rotate}, {tool.scale}', 'Auswählen, Verschieben, Drehen, Skalieren'],
     ['Pfeiltasten, Bild auf/ab', 'Auswahl um einen Einrast-Schritt schieben'], ['{space}', 'Achsen global/lokal'], ['Strg halten', 'Einrasten kurz umkehren'],
   ] },
   { group: 'Blöcke bauen', keys: [['{build}', 'Baumodus an/aus'], ['Klick', 'Block setzen, entfernen oder ersetzen'], ['Umschalt+Klick', 'Block entfernen']] },
-  { group: 'Bearbeiten', keys: [['{undo}, {redo}', 'Rückgängig, Wiederholen'], ['{duplicate}, {group}, {delete}', 'Duplizieren, Gruppieren, Löschen'], ['{hide}, {rename}', 'Aus-/Einblenden, Umbenennen']] },
+  { group: 'Bearbeiten', keys: [['{undo}, {redo}', 'Rückgängig, Wiederholen'], ['{copy}, {cut}, {paste}', 'Kopieren, Ausschneiden, Einfügen, auch in ein anderes Projekt'], ['{duplicate}, {group}, {delete}', 'Duplizieren, Gruppieren, Löschen'], ['{hide}, {rename}', 'Aus-/Einblenden, Umbenennen']] },
   { group: 'Projekt', keys: [
     ['{save}, {saveAs}, {open}', 'Speichern, Speichern unter, Öffnen'], ['{new}, {close}', 'Neues Projekt, Projekt schließen'], ['Strg+Tab, Strg+Umschalt+Tab', 'Nächstes, voriges Projekt'], ['{export}', 'Bild exportieren'], ['{settings}', 'Einstellungen und eigene Tasten'], ['{help}', 'Hilfe'],
   ] },

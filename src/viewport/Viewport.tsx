@@ -14,7 +14,8 @@ import { CameraView } from './CameraView';
 import { Fly } from './Fly';
 import { Gizmo } from './Gizmo';
 import { NodeView } from './NodeView';
-import { gizmo, sceneObjects, waiting } from './shared';
+import { gizmo, sceneObjects, waiting, looking } from './shared';
+import { openMenu } from '../ui/contextMenu';
 import { freeView } from '../core/tabs';
 
 const HOME = { position: [5, 3.5, 7] as [number, number, number], target: [0, 0.8, 0] as [number, number, number] };
@@ -60,7 +61,12 @@ export function Viewport() {
       flat frameloop="demand" shadows="percentage" dpr={[1, 2]}
       camera={{ position: HOME.position, fov: VIEW_FOV.default, near: 0.05, far: 500 }}
       onPointerMissed={(e) => {
-        const { pickFocus, building, select } = useStore.getState();
+        const { pickFocus, building, select, selection } = useStore.getState();
+        if (e.type === 'contextmenu' && !pickFocus && !building && !looking.on) {
+          const last = gizmo.hovered ? selection[selection.length - 1] ?? null : null;
+          if (!last) select([]);
+          openMenu({ x: e.clientX, y: e.clientY, id: last, point: null, block: null });
+        }
         if (e.type === 'click' && !gizmo.hovered && !pickFocus && !building) select([]);
       }}
     >

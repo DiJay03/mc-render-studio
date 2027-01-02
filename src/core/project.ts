@@ -20,11 +20,14 @@ import { NODE_DEFS, readField, type CubeData, type Field, type MobFx, type PropV
 const FORMAT = 'mc-render-studio';
 const VERSION = 15;
 
+/** Kennungen aller Bilder, die diese Objekte zeigen. Es können auch andere Texte darunter sein. */
+export const usedAssets = (nodes: SceneNode[]): Set<unknown> => new Set(nodes.flatMap((n) => [
+  ...Object.values(n.props), ...(n.things ? skinsOf(n.things).map(skinAsset) : []), ...Object.values(n.cube?.faces ?? {}).map((f) => f.asset), ...new Set(Object.values(n.cells ?? {}).map(materialOf)), ...(n.mob?.fx ?? []).map((f) => f.asset),
+]));
+
 /** Nicht mehr benutzte Bilder bleiben fürs Undo im Speicher, landen aber nicht in der Datei. */
 export function serialize(doc: Doc): string {
-  const used = new Set([doc.world.image, doc.world.sky, ...Object.values(doc.nodes).flatMap((n) => [
-    ...Object.values(n.props), ...(n.things ? skinsOf(n.things).map(skinAsset) : []), ...Object.values(n.cube?.faces ?? {}).map((f) => f.asset), ...new Set(Object.values(n.cells ?? {}).map(materialOf)), ...(n.mob?.fx ?? []).map((f) => f.asset),
-  ])]);
+  const used = usedAssets(Object.values(doc.nodes)).add(doc.world.image).add(doc.world.sky);
   const assets = Object.fromEntries(Object.entries(doc.assets).filter(([id]) => used.has(id)));
   const nodes = Object.fromEntries(Object.entries(doc.nodes).map(([id, n]) => [id, n.cells ? { ...n, cells: packCells(n.cells) } : n.mob?.fx ? { ...n, mob: { ...n.mob, fx: n.mob.fx.map((f) => ({ ...f, dots: f.dots.map(packDot).join(' ') })) } } : n]));
   return JSON.stringify({ format: FORMAT, version: VERSION, ...doc, nodes, assets }, null, 2);
