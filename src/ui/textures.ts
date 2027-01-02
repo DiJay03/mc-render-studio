@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { holeAt } from '../core/panels';
 import { contentChanged } from '../render/stage';
 import type { PixelImage } from '../core/pixels';
-import { NearestFilter, SRGBColorSpace, Texture } from 'three';
+import { create } from 'zustand';
+import { DataTexture, NearestFilter, SRGBColorSpace, Texture } from 'three';
 
 export interface LoadedTexture { texture: Texture; image: PixelImage; translucent: boolean; /** Sieht man durch diesen Ausschnitt hindurch? */ hole: (uv: number[]) => boolean }
 const cache = new Map<string, Promise<void>>();
@@ -23,7 +24,24 @@ async function load(data: string) {
   // Die Suche nach leuchtenden Stellen liest sie von hier.
   texture.userData.image = image;
   ready.set(data, { texture, image, translucent, hole: (uv) => { const key = uv.join(); let h = known.get(key); if (h === undefined) known.set(key, (h = holeAt(image, uv))); return h; } });
+  useLoads.setState((s) => ({ n: s.n + 1 }));
   contentChanged();
+}
+/** Zählt fertig geladene Bilder. Wer `pixelsOf` benutzt, schaut danach noch einmal nach. */
+export const useLoads = create<{ n: number }>()(() => ({ n: 0 }));
+/** Bildpunkte einer Data-URL; null, solange sie lädt. */
+export function pixelsOf(data: string | undefined): PixelImage | null {
+  if (!data) return null;
+  if (!cache.has(data)) { cache.set(data, load(data)); cache.get(data)!.catch(() => {}); }
+  return ready.get(data)?.image ?? null;
+}
+
+/** Textur aus fertigen Bildpunkten. Bilder mit Löchern stanzt das Material aus. */
+export function textureFrom(image: PixelImage): LoadedTexture {
+  const texture = new DataTexture(new Uint8Array(image.data), image.width, image.height);
+  Object.assign(texture, { magFilter: NearestFilter, minFilter: NearestFilter, generateMipmaps: false, flipY: false, colorSpace: SRGBColorSpace, needsUpdate: true });
+  texture.userData.image = image;
+  return { texture, image, translucent: false, hole: (uv) => holeAt(image, uv) };
 }
 
 /** Pixelgenaue Textur aus einer Data-URL; null, solange sie lädt. */

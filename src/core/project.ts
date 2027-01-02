@@ -1,3 +1,4 @@
+import { readMobFace } from './mobFace';
 import { DIRECTIONS } from './bbmodel';
 import { blockDef, cellAt, cellKey, isShape, materialOf, MAX_CELLS, type Cells } from './blocks';
 import { isPackRef } from './pack';
@@ -98,8 +99,8 @@ function readCube(v: unknown, assets: Record<string, Asset>): CubeData {
 const isVec = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
 /** Ist die Beschreibung unbrauchbar, bleibt das Tier ein gewöhnliches Modell. */
 function readMob(v: unknown, assets: Record<string, Asset>): Pick<SceneNode, 'mob'> {
-  const [look] = isObj(v) ? readThings([v.look]) : [], fx = isObj(v) ? readFx(v.fx, assets) : [];
-  return isObj(v) && look?.kind === 'mob' && typeof look.id === 'string' ? { mob: { look, pack: isPackRef(v.pack) ? v.pack : '', parts: Array.isArray(v.parts) ? v.parts.filter((p) => typeof p === 'string') : [], ...(fx.length && { fx }) } } : {};
+  const [look] = isObj(v) ? readThings([v.look]) : [], fx = isObj(v) ? readFx(v.fx, assets) : [], face = isObj(v) ? readMobFace(v.face) : null;
+  return isObj(v) && look?.kind === 'mob' && typeof look.id === 'string' ? { mob: { look, pack: isPackRef(v.pack) ? v.pack : '', parts: Array.isArray(v.parts) ? v.parts.filter((p) => typeof p === 'string') : [], ...(fx.length && { fx }), ...(Number.isFinite(v.unit) && (v.unit as number) > 0 && { unit: v.unit as number }), ...(face && { face }) } } : {};
 }
 const readRig = (v: unknown): Pick<SceneNode, 'rig'> => (isObj(v) && typeof v.key === 'string' && Array.isArray(v.rest) && v.rest.length === 3 && v.rest.every(isVec) ? { rig: { key: v.key, rest: v.rest as [Vec3, Vec3, Vec3] } } : {});
 

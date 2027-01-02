@@ -9,6 +9,7 @@ import { ArmorPanel } from './armor';
 import { OBJECT_LINE_KEYS } from '../core/lines';
 import { FACE_KEYS } from '../core/face';
 import { FacePanel } from './FacePanel';
+import { MobFaceFor } from './MobFacePanel';
 import { FogWalls } from './FogWalls';
 import { ImageChoice, PackChoice } from './ImagePickers';
 import { resolvePack, usePacks } from './packs';
@@ -117,6 +118,7 @@ function NodeInspector({ node, locked, count }: { node: SceneNode; locked: boole
         {vec('scale', 'Größe', 0.01)}
       </PosePanel>}
       {node.mob && <MobPanel node={node} locked={locked} />}
+      {mob && (node.mob || joint) && <MobFaceFor mob={node.mob ? node : mob} part={joint ? node.id : null} locked={locked} />}
       {mob && joint && <MobJoints mob={mob} part={node} locked={locked}>
         {vec('position', 'Versatz', 0.02)}
         {vec('scale', 'Größe', 0.01)}

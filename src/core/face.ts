@@ -54,20 +54,22 @@ export const paintCells = (drawing: string, cells: number[], ch: string) => {
 export const eyeCells = (map: string, side: 0 | 1): number[] => [...map].flatMap((ch, i) => ((ch === 'w' || ch === 'p') && (i % 8 > 3 ? 1 : 0) === side
   ? Array.from({ length: 16 }, (_, n) => ((i >> 3) * 4 + (n >> 2)) * DRAW_SIZE + (i % 8) * 4 + (n % 4)) : []));
 /** Ein geschlossenes Lid ist etwas dunkler als die Haut ringsum, unten liegen die Wimpern. */
-const lidTone = (c: RGB, lash = false): RGB => c.map((v, i) => v * (lash ? [0.5, 0.42, 0.4][i] : [0.9, 0.86, 0.84][i]));
+export const lidTone = (c: RGB, lash = false): RGB => c.map((v, i) => v * (lash ? [0.5, 0.42, 0.4][i] : [0.9, 0.86, 0.84][i]));
 export const lidColor = (skin: string) => hex(lidTone(rgb(skin)));
 /** Felder eines Pinselstrichs von `from` nach `to`, in Einheiten des Pinsels (1, 2 oder 4 Felder breit), ohne Lücken. */
-export function strokeCells(from: [number, number], to: [number, number], brush: number): number[] {
+export const strokeCells = (from: [number, number], to: [number, number], brush: number) => strokeIn(from, to, brush, DRAW_SIZE, DRAW_SIZE);
+/** Dasselbe auf einem Malfeld beliebiger Größe. */
+export function strokeIn(from: [number, number], to: [number, number], brush: number, wide: number, high: number): number[] {
   const steps = Math.max(1, Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1])), out = new Set<number>();
   for (let i = 0; i <= steps; i++) {
     const [bx, by] = [0, 1].map((a) => Math.round(from[a] + ((to[a] - from[a]) * i) / steps) * brush);
-    for (let y = by; y < by + brush; y++) for (let x = bx; x < bx + brush; x++) if (x >= 0 && y >= 0 && x < DRAW_SIZE && y < DRAW_SIZE) out.add(y * DRAW_SIZE + x);
+    for (let y = by; y < by + brush; y++) for (let x = bx; x < bx + brush; x++) if (x >= 0 && y >= 0 && x < wide && y < high) out.add(y * wide + x);
   }
   return [...out];
 }
 /** Sucht einen Platz für eine eigene Farbe. Schon Gemaltes behält seine; ungenutzte Plätze werden wieder frei. */
-export function inkFor(p: Props, color: string, current: string): { ch: string; faceInks: string } | null {
-  const inks = inksOf(p), used = new Set(drawingOf(p)), letter = (i: number) => String.fromCharCode(65 + i), known = inks.indexOf(color);
+export function inkFor(p: Props, color: string, current: string, drawing = drawingOf(p)): { ch: string; faceInks: string } | null {
+  const inks = inksOf(p), used = new Set(drawing), letter = (i: number) => String.fromCharCode(65 + i), known = inks.indexOf(color);
   if (known >= 0) return { ch: letter(known), faceInks: inks.join() };
   const now = current.charCodeAt(0) - 65, free = now >= 0 && now < inks.length && !used.has(current) ? now : inks.length < 26 ? inks.length : inks.findIndex((_, i) => !used.has(letter(i)));
   if (free < 0) return null;

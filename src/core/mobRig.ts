@@ -14,7 +14,7 @@ import { place, Pose, type Panel } from './shapes';
 /** Ein Tier als Baum aus Gelenken und Quadern, im Maß der Szene. Daraus werden normale Gruppen und Würfel. */
 export interface RigFace { image: PixelImage; uv: [number, number, number, number]; turn: number }
 export interface RigCube { min: Vec3; max: Vec3; faces: Partial<Record<Side, RigFace>>; lit: boolean }
-export interface RigNode { key: string; name: string; rest: [Vec3, Vec3, Vec3]; cubes: (RigCube & { key: string })[]; kids: RigNode[] }
+export interface RigNode { key: string; name: string; rest: [Vec3, Vec3, Vec3]; cubes: (RigCube & { key: string })[]; kids: RigNode[]; /** So viele Maßeinheiten ist ein Modellpixel groß */ unit?: number }
 type Side = keyof CubeData['faces'];
 
 const ONE: Vec3 = [1, 1, 1], RAD = Math.PI / 180;
@@ -136,7 +136,7 @@ export function buildRig({ root, body, shapes, solids, warp }: MobPieces): RigNo
     (owner?.kids ?? out).push({ key, name: s.name, rest: [tidyVec(new Vector3(...box).applyQuaternion(r).add(p).toArray()), degFromQuat(r), ONE], ...solidCubes(seen, key) });
   }
   const full = (n: RigNode): RigNode[] => { const kids = n.kids.flatMap(full); return kids.length || n.cubes.length ? [{ ...n, kids }] : []; };
-  return out.flatMap(full).map((n) => {
+  return out.flatMap(full).map((n) => ({ ...n, unit })).map((n) => {
     if (!warp) return n;
     const p = new Vector3(), r = new Quaternion(), k = new Vector3(), [a, b, c] = n.rest;
     warp.m.clone().multiply(new Matrix4().compose(new Vector3(...a), quatFromDeg(b), new Vector3(...c))).decompose(p, r, k);
@@ -156,7 +156,7 @@ export function putMob(doc: Doc, look: Mob, pack: string, rig: RigNode[], dataOf
     if (!id) { const data = dataOf(i); id = known.get(data) ?? newId(); images.set(i, id); known.set(data, id); assets[id] ??= { name: partLabel(look.id), data, kind: 'texture' }; }
     return id;
   };
-  const fx = sheets.map(({ image, count, lit, dots }) => ({ asset: assetOf(image), count, lit, dots })), mob = { look, pack, parts: keys, ...(fx.length && { fx }) };
+  const fx = sheets.map(({ image, count, lit, dots }) => ({ asset: assetOf(image), count, lit, dots })), mob = { look, pack, parts: keys, ...(fx.length && { fx }), unit: Math.round((rig[0]?.unit ?? 1) * 1e5) / 1e5 };
   let root: SceneNode;
   const old = new Map<string, SceneNode>(), extra = new Map<string, string[]>(), gone = new Set<string>();
   const before = 'id' in target && target.id ? doc.nodes[target.id] : undefined;
@@ -176,6 +176,7 @@ export function putMob(doc: Doc, look: Mob, pack: string, rig: RigNode[], dataOf
     root = createNode('model', { ...target, name: uniqueName(doc, partLabel(look.id)), mob, children: [] });
     doc = insertNode(doc, root);
   }
+  if (before?.mob?.face) root = { ...root, mob: { ...root.mob!, face: before.mob.face } };
   const nodes = { ...doc.nodes };
   const make = (key: string, name: string, type: 'group' | 'cube', parent: string, rest: [Vec3, Vec3, Vec3], lit = false, cube?: CubeData): SceneNode => {
     const had = old.get(key), kept = (v: Vec3, i: 0 | 1 | 2) => (had && !same(v, had.rig!.rest[i]) ? v : rest[i]);

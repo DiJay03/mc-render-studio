@@ -4,7 +4,7 @@ Lokaler 3D-Editor und Renderer für Minecraft-Szenen. Version 2.0.
 
 ## Windows-Programm
 
-`MC-Render-Studio-Setup-2.17.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
+`MC-Render-Studio-Setup-2.18.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
 
 - **„Der Computer wurde durch Windows geschützt“:** Das Programm ist nicht signiert, deshalb kennt Windows es nicht. „Weitere Informationen“ > „Trotzdem ausführen“.
 - **Bisher im Browser gearbeitet?** Projektdateien lassen sich normal öffnen. Eigene Posen, Looks und Kameras im Browser über „Exportieren“ sichern und im Programm importieren.
@@ -161,6 +161,8 @@ Rechtsklick auf ein Objekt in der 3D-Ansicht oder in der Szene-Liste. Rechts zie
 - **Mimik:** Figur oder Kopf auswählen und unter „Mimik-Presets“ einen Ausdruck anklicken. Die kleinen Bilder zeigen ihn mit dem Skin dieser Figur. Augen und Mund lassen sich darunter einstellen, rechts und links sind die Seiten der Figur.
   Augenfarbe, Augenweiß, Hautton der Lider und Mund kommen aus dem Skin. Andere Farben gibt es unter „Gesichtsfarben“ > „Eigene Farben“.
 - **Eigene Mimik:** Unter „Eigene Mimik“ Farbe wählen und direkt ins Gesicht malen. Der Pinsel ist einen ganzen, halben oder viertel Skin-Pixel groß, die rechte Maustaste radiert. „Mimik speichern“ legt den Ausdruck als Preset ab, auch für andere Figuren und Projekte.
+- **Mimik für Tiere und Monster:** Tier oder seinen Kopf auswählen, dann stehen unter „Mimik-Presets“ zwölf Vorlagen wie „Nachrichten“, „Grinsen“, „Schock“ oder „Verpeilt“. Darunter einstellbar: Blick, Schielen, Lider, größere Augen, Brauen (hoch, runter, böse, traurig) und Mund mit Zähnen. Bei Dorfbewohnern, Hexen und Plünderern liegt der Mund hinter der Nase, und ihre eigene Braue bewegt sich mit.
+  Gemalt wird auf drei Ansichten: vorn, rechts und links. So gehen auch Tiere mit Augen an der Seite wie Pferd oder Delfin. Findet das Programm Augen oder Mund nicht oder an der falschen Stelle, etwa in einem Texturepack oder bei Jungtieren, lassen sie sich ganz unten selbst markieren.
 - **Augen schließen:** „Auge zu“ malt ein geschlossenes Lid mit Wimpern über das linke, rechte oder beide Augen, noch ein Klick öffnet es. Mit dem Pinsel „Lid (zu)“ geht es auch frei von Hand, zum Beispiel nur halb.
   Die Malfarben sind Vorschläge aus dem Skin. Unter „Farbe“ lässt sich jede andere einstellen, schon Gemaltes behält seine.
   Erkennt das Programm Augen oder Mund falsch, unter „Augen und Mund im Skin“ wählen, was es ist, und die Pixel im Gesicht anklicken.

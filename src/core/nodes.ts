@@ -52,7 +52,7 @@ export interface SceneNode {
   /** Nur bei Blöcken aus Maps, die ihre Biome mitbringen */
   biomes?: Biomes;
   /** Nur bei type 'model': ein Tier aus Minecraft. `parts` sind die Teile beim letzten Aufbau. */
-  mob?: { look: Mob; pack: string; parts: string[]; /** Partikel der Animation: ein Bild mit `count` Bildern nebeneinander */ fx?: MobFx[] };
+  mob?: { look: Mob; pack: string; parts: string[]; /** Partikel der Animation: ein Bild mit `count` Bildern nebeneinander */ fx?: MobFx[]; /** Größe eines Modellpixels */ unit?: number; /** Gesichtsausdruck, siehe mobFace.ts */ face?: Record<string, PropValue> };
   /** Teil eines Tieres: Kennung und Grundhaltung, zu der „Zurücksetzen“ führt. */
   rig?: { key: string; rest: [Vec3, Vec3, Vec3] };
   /** Ausrüstung, die zum Skin „Blockbound“ gehört und mit ihm verschwindet */

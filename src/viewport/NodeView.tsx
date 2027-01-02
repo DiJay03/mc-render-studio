@@ -20,7 +20,8 @@ import { buildCube } from '../core/cubeGeometry';
 import { buildStage } from '../core/stageGeometry';
 import { aimOf, cameraPose, depthOf, focusDistance, renderCameraId } from '../core/camera';
 import { boundsOf, isInside, jointScale, updateNode, worldMatrix, type Doc } from '../core/doc';
-import { usePixelTexture } from '../ui/textures';
+import { useFaceSkin } from '../ui/mobFaces';
+import { usePixelTexture, type LoadedTexture } from '../ui/textures';
 import { spriteGeometry } from '../core/billboards';
 import { blankImage } from '../core/pixels';
 import { NODE_DEFS, type CubeData, type MobFx, type SceneNode, type Vec3 } from '../core/nodes';
@@ -184,7 +185,7 @@ function Extent({ id }: { id: string }) {
 }
 
 function Cube({ node, selected }: { node: SceneNode; selected: boolean }) {
-  const cube = node.cube!;
+  const face = useFaceSkin(node.id), cube = face?.cube ?? node.cube!;
   const model = useStore((s) => {
     for (let n: SceneNode | undefined = s.doc.nodes[node.id]; n; n = n.parent ? s.doc.nodes[n.parent] : undefined) if (n.type === 'model') return n;
     return null;
@@ -194,16 +195,16 @@ function Cube({ node, selected }: { node: SceneNode; selected: boolean }) {
   return (
     <>
       {assets.map((a) => (
-        <CubeFaces key={a} edging={edging} cube={cube} beast={!!node.rig} asset={a} glow={Math.max(num(node, 'glow'), model ? glowOf(model) : 0)} alone={num(node, 'glow') > 0} owner={model} model={num(node, 'glow') > 0 ? null : model} castShadow={!model || flag(model, 'castShadow')} receiveShadow={!model || flag(model, 'receiveShadow')} />
+        <CubeFaces key={a.startsWith('face:') ? `face${Object.values(cube.faces).findIndex((f) => f.asset === a)}` : a} ready={face?.textures[a]} edging={edging} cube={cube} beast={!!node.rig} asset={a} glow={Math.max(num(node, 'glow'), model ? glowOf(model) : 0)} alone={num(node, 'glow') > 0} owner={model} model={num(node, 'glow') > 0 ? null : model} castShadow={!model || flag(model, 'castShadow')} receiveShadow={!model || flag(model, 'receiveShadow')} />
       ))}
       {selected && <Outline min={cube.min.map((n) => n / 16) as Vec3} max={cube.max.map((n) => n / 16) as Vec3} width={2.5} />}
     </>
   );
 }
 
-function CubeFaces({ edging, cube, beast, asset, glow, model, owner, alone, castShadow, receiveShadow }: { edging: ReturnType<typeof useEdging>; cube: CubeData; /** Gehört zu einem Tier: Dort zeichnet das Spiel auch die Rückseiten. */ beast: boolean; asset: string; glow: number; model: SceneNode | null; /** Modell, zu dem der Würfel gehört */ owner: SceneNode | null; /** Leuchtet für sich allein */ alone: boolean; castShadow: boolean; receiveShadow: boolean }) {
+function CubeFaces({ ready, edging, cube, beast, asset, glow, model, owner, alone, castShadow, receiveShadow }: { /** Fertige Textur statt eines Bildes aus dem Projekt */ ready?: LoadedTexture; edging: ReturnType<typeof useEdging>; cube: CubeData; /** Gehört zu einem Tier: Dort zeichnet das Spiel auch die Rückseiten. */ beast: boolean; asset: string; glow: number; model: SceneNode | null; /** Modell, zu dem der Würfel gehört */ owner: SceneNode | null; /** Leuchtet für sich allein */ alone: boolean; castShadow: boolean; receiveShadow: boolean }) {
   const data = useStore((s) => s.doc.assets[asset]?.data);
-  const loaded = usePixelTexture(data);
+  const fromFile = usePixelTexture(data), loaded = ready ?? fromFile;
   const faces = Object.values(cube.faces), open = beast && !!loaded && (faces.length < 6 || faces.some((f) => f.asset === asset && loaded.hole(f.uv)));
   const geometry = useMemo(() => buildCube(cube, asset, open), [cube, asset, open]);
   useEffect(() => () => geometry.dispose(), [geometry]);
