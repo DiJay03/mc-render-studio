@@ -1,7 +1,8 @@
 import { Box3, Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { aimOf, applyCameraPreset, BUILTIN_SHOTS, cameraPose, focusDistance, forwardOf, getCameraPreset, makeCamera, movePose, orbitPose, readCameraPreset, renderCameraId, setCameraPose, subjectBounds } from '../src/core/camera';
-import { boundsOf, defaultDoc, groupNodes, insertNode, updateNode, type Doc } from '../src/core/doc';
+import { boundsOf, groupNodes, insertNode, updateNode, type Doc } from '../src/core/doc';
+import { defaultDoc } from '../src/core/hero';
 import { createNode } from '../src/core/nodes';
 import { hasAspect, sizeFor, withAspect, withShortSide } from '../src/core/output';
 import { parseProject, serialize } from '../src/core/project';

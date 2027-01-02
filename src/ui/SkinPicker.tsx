@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { SceneNode } from '../core/nodes';
+import { HERO, wearSkin } from '../core/hero';
 import { isSlimSkin } from '../core/skin';
 import { useStore } from '../core/store';
 import { importGlowSkin, importSkin, loadSkin, useSkin } from './skins';
@@ -23,11 +24,9 @@ export function SkinPicker({ node, disabled }: { node: SceneNode; disabled: bool
   }, [skin]);
 
   const pick = async (id: string) => {
-    const asset = useStore.getState().doc.assets[id];
+    const asset = id === HERO.name ? HERO : useStore.getState().doc.assets[id] ?? null;
     const model = asset && (isSlimSkin(await loadSkin(asset.data)) ? 'slim' : 'classic');
-    const { doc, patchNode } = useStore.getState();
-    const props = doc.nodes[node.id]?.props;
-    if (props) patchNode(node.id, { props: { ...props, skin: id, ...(model && { model }) } });
+    useStore.getState().apply((d) => (d.nodes[node.id] ? wearSkin(d, node.id, asset, model ?? undefined) : d));
   };
 
   return (
@@ -35,8 +34,9 @@ export function SkinPicker({ node, disabled }: { node: SceneNode; disabled: bool
       <canvas ref={canvas} width={32} height={32} aria-hidden />
       <div>
         <select aria-label="Skin" value={current} disabled={disabled} onChange={(e) => void pick(e.target.value)}>
-          <option value="">Standard-Skin</option>
+          {!Object.values(assets).some((a) => a.data === HERO.data) && <option value={HERO.name}>{HERO.name}</option>}
           {Object.entries(assets).filter(([, a]) => a.kind === 'skin').map(([id, a]) => <option key={id} value={id}>{a.name}</option>)}
+          <option value="">Schlichter Skin</option>
         </select>
         <button disabled={disabled} onClick={() => file.current!.click()}>PNG laden</button>
       </div>

@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { defaultSkin, isSlimSkin, isValidSkinSize, normalizeSkin, type SkinPixels } from '../core/skin';
 import { contentChanged } from '../render/stage';
 import { updateNode } from '../core/doc';
+import { HERO } from '../core/hero';
 import { newId } from '../core/nodes';
 import { useStore } from '../core/store';
 
+/** Schlichter Skin, solange ein anderer lädt, und für ältere Projekte ohne eigenen. */
 export const DEFAULT_SKIN = defaultSkin();
 const cache = new Map<string, Promise<SkinPixels>>();
 const ready = new Map<string, SkinPixels>();
@@ -29,6 +31,9 @@ export function loadSkin(data: string): Promise<SkinPixels> {
   }
   return p;
 }
+
+// Die Standardfigur soll nicht erst kurz anders aussehen.
+if (typeof Image !== 'undefined') void loadSkin(HERO.data).then(contentChanged, () => {});
 
 /** Pixel eines Skins; bis er geladen ist (oder wenn er defekt ist) der Standard-Skin. */
 export function useSkin(data: string | undefined): SkinPixels {

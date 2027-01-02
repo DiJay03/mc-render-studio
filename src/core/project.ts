@@ -154,7 +154,7 @@ export function parseProject(text: string): Doc {
       props: Object.fromEntries(def.fields.map((f) => [f.key, readProp(f, props[f.key], assets)])),
       ...(type === 'blocks' && { cells: readCells(raw.cells, assets), ...(Array.isArray(raw.things) && raw.things.length && { things: readThings(raw.things) }), ...(raw.cracks !== undefined && { cracks: readCracks(raw.cracks, readCells(raw.cells, assets)) }), ...(raw.biomes !== undefined && { biomes: checkBiomes(raw.biomes) ?? undefined }) }),
       ...(type === 'cube' && { cube: readCube(raw.cube, assets) }),
-      ...(type === 'model' && readMob(raw.mob, assets)), ...((type === 'cube' || type === 'group') && readRig(raw.rig)),
+      ...(type === 'model' && readMob(raw.mob, assets)), ...((type === 'cube' || type === 'group') && readRig(raw.rig)), ...(type === 'model' && raw.gear === true && { gear: true as const }),
     };
     nodes[id].children = (Array.isArray(raw.children) ? raw.children : []).map((c) => visit(c, id));
     return id;

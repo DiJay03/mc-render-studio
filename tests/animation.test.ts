@@ -1,7 +1,7 @@
 import { Quaternion } from 'three';
 import { describe, expect, it } from 'vitest';
 import { buildCube } from '../src/core/cubeGeometry';
-import { defaultDoc } from '../src/core/doc';
+import { defaultDoc } from '../src/core/hero';
 import { flight } from '../src/core/fly';
 import { animsOf } from '../src/core/mobAnims';
 import { MOBS } from '../src/core/mobNames';

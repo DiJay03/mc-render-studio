@@ -173,6 +173,7 @@ input[type="range"]:hover:not(:disabled)::-webkit-slider-thumb { background: #ff
 .view-bar button { box-shadow: 0 1px 4px #0006; }
 .fov { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 4px 0 10px; border-radius: 4px; background: var(--panel); box-shadow: 0 1px 4px #0006; }
 .fov .number-row { width: 190px; }
+.proof-tag { font-variant-numeric: tabular-nums; }
 .tag { padding: 4px 10px; border-radius: 4px; background: var(--panel); }
 .frame-area { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; pointer-events: none; container-type: size; }
 .frame { position: relative; outline: 1px solid #ffffff80; box-shadow: 0 0 0 9999px #0f1114a6; }

@@ -4,7 +4,7 @@ Lokaler 3D-Editor und Renderer für Minecraft-Szenen. Version 2.0.
 
 ## Windows-Programm
 
-`MC-Render-Studio-Setup-2.14.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
+`MC-Render-Studio-Setup-2.15.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
 
 - **„Der Computer wurde durch Windows geschützt“:** Das Programm ist nicht signiert, deshalb kennt Windows es nicht. „Weitere Informationen“ > „Trotzdem ausführen“.
 - **Bisher im Browser gearbeitet?** Projektdateien lassen sich normal öffnen. Eigene Posen, Looks und Kameras im Browser über „Exportieren“ sichern und im Programm importieren.
@@ -42,7 +42,8 @@ Empfohlen sind Chrome oder Edge: Dort speichert Strg+S direkt in die geöffnete 
 4. **Minecraft-Map laden (wenn gewünscht):** `.bp`, `.schem`, `.schematic` oder `.litematic` auf das Fenster ziehen, oder über „Hinzufügen“ > „Minecraft-Welt …“ einen Bereich aus einer Welt holen.
 5. **Look und Hintergrund:** Esc drücken, dann rechts unter „Umgebung“ und „Look“ auswählen.
 6. **Kamera:** C drücken, ziehen und mit dem Mausrad fahren, bis der Ausschnitt stimmt.
-7. **Export:** Strg+E, Größe und Qualität wählen, „PNG speichern“.
+7. **Render-Vorschau:** P drücken. Gezeigt wird genau das Bild, das beim Export entsteht.
+8. **Export:** Strg+E, Größe und Qualität wählen, „PNG speichern“.
 
 ## Bedienung
 
@@ -53,7 +54,8 @@ Empfohlen sind Chrome oder Edge: Dort speichert Strg+S direkt in die geöffnete 
 | Leertaste, Umschalt | Nach oben, nach unten fliegen |
 | F | Auswahl fokussieren |
 | C oder Ziffernblock 0 | Kamera-Ansicht an/aus |
-| V | Vorschau ohne Hilfslinien |
+| P | Render-Vorschau an/aus |
+| V | Hilfslinien aus/an |
 | Ziffernblock 1, Ziffernblock 3, Ziffernblock 7 | Vorne, Seite, Oben |
 | Klick, Umschalt+Klick | Auswählen, Auswahl erweitern |
 | Strg+A, Esc | Alles auswählen, Auswahl aufheben |
@@ -89,6 +91,7 @@ Regler: ziehen, mit den Pfeiltasten in kleinen Schritten ändern, Doppelklick st
 - **Seitenleiste:** am Rand zwischen Vorschau und Leiste ziehen, die Vorschau passt sich an. Auch zwischen Szene-Liste und Einstellungen. Doppelklick auf den Griff stellt zurück.
 - **Reiter:** „Objekt“ für das Ausgewählte, „Umgebung“ für Himmel und Licht, „Look“ für den Stil, „Texturen“ für Texturepacks. Bereiche lassen sich mit einem Klick auf ihren Titel zuklappen.
 - **Kamerabild:** an der Ecke links oben größer ziehen.
+- **Render-Vorschau (P):** zeigt nur den fertigen Bildausschnitt, mit Vignette, Verlauf, Unschärfe und Linien wie im Export und ohne Hilfslinien. Oben steht, wie weit das Bild verfeinert ist. Ziehen und Mausrad bewegen dabei weiter die Kamera, und alle Regler wirken sofort. Mit „Kamera-Ansicht“ wechselt die Vorschau zur freien Ansicht. P oder Esc beendet sie.
 - **Eigenes Fenster:** zeigt das Kamerabild in einem zweiten Fenster, zum Beispiel auf dem zweiten Bildschirm. Es folgt jeder Änderung. Doppelklick oder F11 schaltet dort Vollbild ein.
 
 ## Tiere und Monster
@@ -130,6 +133,7 @@ Regler: ziehen, mit den Pfeiltasten in kleinen Schritten ändern, Doppelklick st
 
 ## Figuren
 
+- **Blockbound:** Neue Projekte beginnen mit dieser Figur. Hut, Halstuch, Gürtel, Rucksack, Beintasche und Messer sind einzelne Modelle an den Körperteilen und lassen sich ausblenden, löschen oder verschieben. Mit einem anderen Skin verschwinden sie von selbst, mit „Blockbound“ unter „Skin“ kommen sie zurück.
 - **Skin laden:** Figur auswählen, dann „PNG laden“ oder die Datei ins Fenster ziehen. Ohne ausgewählte Figur entsteht beim Ziehen eine neue.
   Unterstützt 64 × 64, das alte 64 × 32 und HD bis 512 × 512. Standard oder Slim wird erkannt und lässt sich umstellen.
 - **Zweite Schicht:** 3D (Pixel mit echter Dicke), flach wie im Spiel oder aus.

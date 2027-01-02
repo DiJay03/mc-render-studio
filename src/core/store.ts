@@ -1,8 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { create } from 'zustand';
-import {
-  defaultDoc, duplicateNodes, groupNodes, insertNode, isLocked, removeNodes, uniqueName, updateNode, type Doc,
-} from './doc';
+import { duplicateNodes, groupNodes, insertNode, isLocked, removeNodes, uniqueName, updateNode, type Doc } from './doc';
+import { defaultDoc, insertHero, wearSkin } from './hero';
 import { renderCameraId } from './camera';
 import { setCrack } from './cracks';
 import { applyGizmo } from './transform';
@@ -10,7 +9,7 @@ import type { World } from './world';
 import { placeItem } from './attach';
 import { LANDS, type Brush, type BuildMode } from './blocks';
 import { insertCharacter } from './character';
-import { VIEW_FOV, createNode, newId, type NodeType, type PropValue, type SceneNode, type Vec3 } from './nodes';
+import { VIEW_FOV, createNode, type NodeType, type PropValue, type SceneNode, type Vec3 } from './nodes';
 
 export type Tool = 'select' | 'translate' | 'rotate' | 'scale';
 export type ViewCommand = 'focus' | 'front' | 'side' | 'top' | 'cameraFromView';
@@ -35,6 +34,8 @@ interface State {
   pivotMode: boolean;
   /** Raster, Gizmo und Auswahlrahmen anzeigen. */
   showHelpers: boolean;
+  /** Render-Vorschau: zeigt genau das fertige Bild. `back` = ob vorher durch die Kamera geschaut wurde. */
+  proof: { back: boolean } | null;
   tab: 'object' | 'world' | 'look' | 'packs';
   /** Blick durch die Render-Kamera. */
   through: boolean;
@@ -75,6 +76,7 @@ interface State {
   select: (ids: string[]) => void;
   toggleSelect: (id: string) => void;
   set: (patch: Partial<Pick<State, 'tool' | 'space' | 'snap' | 'snapStep' | 'pivotMode' | 'showHelpers' | 'tab' | 'through' | 'showInset' | 'insetScale' | 'viewFov' | 'cell' | 'cameraWindow' | 'guides' | 'keepGround' | 'pickFocus' | 'building' | 'build' | 'dialog' | 'gpuLost'>>) => void;
+  toggleProof: () => void;
   view: (kind: ViewCommand) => void;
   /** Macht die Kamera zur Render-Kamera und schaut hindurch. */
   lookThrough: (cameraId: string) => void;
@@ -94,7 +96,7 @@ interface State {
 
 /** Was zu einem einzelnen Projekt gehört und beim Wechsel des Tabs mitgeht. */
 export type Snapshot = Pick<State, 'doc' | 'past' | 'future' | 'savedDoc' | 'selection' | 'through'>;
-export const snapshot = (): Snapshot => { const { doc, past, future, savedDoc, selection, through } = useStore.getState(); return { doc, past, future, savedDoc, selection, through }; };
+export const snapshot = (): Snapshot => { const { doc, past, future, savedDoc, selection, through, proof } = useStore.getState(); return { doc, past, future, savedDoc, selection, through: through && (!proof || proof.back) }; };
 
 /** Der einzelne Block, der gerade bearbeitet wird; null, wenn der ganze Bau gemeint ist. */
 export const activeCell = ({ cell, selection, doc, building }: State): string | null => (cell && !building && selection.length === 1 && selection[0] === cell.node && doc.nodes[cell.node]?.cells?.[cell.key] ? cell.key : null);
@@ -105,7 +107,7 @@ const alive = (doc: Doc, ids: string[]) => ids.filter((id) => doc.nodes[id]);
 
 export const useStore = create<State>()((set, get) => ({
   doc: initial, past: [], future: [], dragBase: null, savedDoc: initial, selection: [],
-  tool: 'translate', space: 'world', snap: false, snapStep: 0.25, pivotMode: false, showHelpers: true, tab: 'object', viewCommand: null,
+  tool: 'translate', space: 'world', snap: false, snapStep: 0.25, pivotMode: false, showHelpers: true, proof: null, tab: 'object', viewCommand: null,
   through: false, showInset: true, insetScale: 1, cell: null, viewFov: VIEW_FOV.default, cameraWindow: false, guides: false, keepGround: true, pickFocus: null, building: null, build: { mode: 'add', brush: 1, block: 'grass' }, dialog: null, gpuLost: false,
 
   apply: (fn, key) => {
@@ -142,11 +144,11 @@ export const useStore = create<State>()((set, get) => ({
   },
   load: (doc) => {
     lastEdit = { key: '', at: 0 };
-    set({ doc, savedDoc: doc, past: [], future: [], dragBase: null, selection: [], through: false, pickFocus: null, building: null });
+    set({ doc, savedDoc: doc, past: [], future: [], dragBase: null, selection: [], through: false, proof: null, pickFocus: null, building: null });
   },
   restore: (state) => {
     lastEdit = { key: '', at: 0 };
-    set({ ...state, dragBase: null, pickFocus: null, building: null, pivotMode: false });
+    set({ ...state, proof: null, dragBase: null, pickFocus: null, building: null, pivotMode: false });
   },
   markSaved: (savedDoc) => set({ savedDoc }),
   select: (selection) => set({ selection }),
@@ -154,6 +156,7 @@ export const useStore = create<State>()((set, get) => ({
     selection: s.selection.includes(id) ? s.selection.filter((x) => x !== id) : [...s.selection, id],
   })),
   set: (patch) => set(patch),
+  toggleProof: () => set(({ proof, through, doc }) => (proof ? { proof: null, through: through && proof.back } : { proof: { back: through }, through: through || !!renderCameraId(doc), building: null, pickFocus: null })),
   // „Vorne“, „Fokus“ usw. gehören zur freien Ansicht.
   view: (kind) => set((s) => ({ through: false, viewCommand: { kind, seq: (s.viewCommand?.seq ?? 0) + 1 } })),
 
@@ -164,7 +167,7 @@ export const useStore = create<State>()((set, get) => ({
 
   add: (type, props) => {
     if (type === 'character') {
-      const { doc, id } = insertCharacter(get().doc, { name: uniqueName(get().doc, 'Figur') });
+      const { doc, id } = insertHero(get().doc, { name: uniqueName(get().doc, 'Figur') });
       get().apply(() => doc);
       return set({ selection: [id] });
     }
@@ -181,9 +184,7 @@ export const useStore = create<State>()((set, get) => ({
     let { doc } = get();
     let id = characterId;
     if (!id) ({ doc, id } = insertCharacter(doc, { name: uniqueName(doc, name) }));
-    const asset = Object.keys(doc.assets).find((a) => doc.assets[a].data === data) ?? newId();
-    doc = { ...doc, assets: { ...doc.assets, [asset]: { name, data, kind: 'skin' } } };
-    doc = updateNode(doc, id, { props: { ...doc.nodes[id].props, skin: asset, model: slim ? 'slim' : 'classic' } });
+    doc = wearSkin(doc, id, { name, data }, slim ? 'slim' : 'classic');
     get().apply(() => doc);
     if (!characterId) set({ selection: [id] });
   },

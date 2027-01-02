@@ -101,7 +101,7 @@ async function gpuDone(gl: WebGL2RenderingContext) {
 }
 
 /** Größter Ausschnitt der freien Ansicht im gewünschten Seitenverhältnis. */
-function viewCamera(view: PerspectiveCamera, aspect: number): PerspectiveCamera {
+export function viewCamera(view: PerspectiveCamera, aspect: number): PerspectiveCamera {
   const camera = view.clone();
   camera.fov = scaleFov(view.fov, Math.min(1, view.aspect / aspect));
   camera.aspect = aspect;

@@ -1,7 +1,6 @@
 import { Box3, Matrix4, Vector3 } from 'three';
 import { bendMatrix, halves, isBent } from './bend';
 import { createNode, newId, type SceneNode, type Vec3 } from './nodes';
-import { insertCharacter } from './character';
 import { DEFAULT_LOOK, type Look } from './look';
 import { DEFAULT_OUTPUT, type Output } from './output';
 import { DEFAULT_WORLD, type World } from './world';
@@ -36,16 +35,6 @@ export interface Doc {
 }
 
 export const emptyDoc = (): Doc => ({ name: 'Unbenannt', nodes: {}, roots: [], world: { ...DEFAULT_WORLD }, look: { ...DEFAULT_LOOK }, output: { ...DEFAULT_OUTPUT }, assets: {} });
-
-export function defaultDoc(): Doc {
-  let { doc } = insertCharacter(emptyDoc());
-  for (const n of [
-    createNode('plane', { scale: [12, 1, 12] }),
-    createNode('sun'),
-    createNode('camera', { position: [2.5174, 1.8377, 4.0287], rotation: [-10, 32, 0], props: { fov: 30 } }),
-  ]) doc = insertNode(doc, n);
-  return doc;
-}
 
 const childIds = (doc: Doc, parent: string | null) => (parent ? doc.nodes[parent].children : doc.roots);
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultDoc } from '../src/core/doc';
+import { defaultDoc } from '../src/core/hero';
 import { applyLookPreset, BUILTIN_LOOKS, DEFAULT_LOOK, getLookPreset, readLook, readLookPreset } from '../src/core/look';
 import { parseProject, serialize } from '../src/core/project';
 import { halton } from '../src/render/Pipeline';

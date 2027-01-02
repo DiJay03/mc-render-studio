@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Box3 } from 'three';
-import { defaultDoc, insertNode } from '../src/core/doc';
+import { insertNode } from '../src/core/doc';
+import { defaultDoc } from '../src/core/hero';
 import { readLook, readLookPreset, BUILTIN_LOOKS, DEFAULT_LOOK } from '../src/core/look';
 import { createNode } from '../src/core/nodes';
 import { buildPart } from '../src/core/partGeometry';

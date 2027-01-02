@@ -1,7 +1,8 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { blockDef, buildAtlas, buildBlocks, materialOf, type Cells } from '../src/core/blocks';
-import { defaultDoc, emptyDoc, insertNode, updateNode, worldMatrix, type Doc } from '../src/core/doc';
+import { emptyDoc, insertNode, updateNode, worldMatrix, type Doc } from '../src/core/doc';
+import { defaultDoc } from '../src/core/hero';
 import { flatSpot, insertTerrain, putUnderFigure } from '../src/core/terrain';
 import { translate } from '../src/core/minecraft';
 import { createNode } from '../src/core/nodes';

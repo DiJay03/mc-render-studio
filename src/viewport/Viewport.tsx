@@ -52,6 +52,7 @@ export function Viewport() {
   const roots = useStore((s) => s.doc.roots);
   const world = useStore((s) => s.doc.world);
   const through = useStore((s) => (s.through ? renderCameraId(s.doc) : null));
+  const proof = useStore((s) => !!s.proof);
   // Merkt sich den Drehpunkt der freien Ansicht, während durch die Kamera geschaut wird.
   const [target] = useState(() => new Vector3(...HOME.target));
   return (
@@ -72,7 +73,7 @@ export function Viewport() {
           cellSize={1} cellThickness={0.6} cellColor="#5b6472" sectionSize={8} sectionThickness={1} sectionColor="#8b95a5"
         />
       )}
-      <Gizmo />
+      {!proof && <Gizmo />}
       <Builder />
       {through ? <CameraView id={through} /> : <OrbitControls
         makeDefault zoomToCursor enableDamping={false} minDistance={0.2} maxDistance={200} target={target}
@@ -82,7 +83,7 @@ export function Viewport() {
       <Fly id={through} />
       <ViewCommands />
       <FreeView target={target} />
-      {!through && <GizmoHelper alignment="top-right" margin={[56, 56]} renderPriority={2}>
+      {!through && !proof && <GizmoHelper alignment="top-right" margin={[56, 56]} renderPriority={2}>
         <GizmoViewport axisColors={['#d9534f', '#6fae4a', '#4a86d9']} labelColor="#14171c" />
       </GizmoHelper>}
     </Canvas>

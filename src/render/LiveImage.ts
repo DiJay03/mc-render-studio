@@ -31,6 +31,8 @@ export class Pace {
 export class LiveImage {
   /** Muss noch weitergerechnet werden? */
   busy = true;
+  /** Wie weit das Bild verfeinert ist, 0 bis 1 */
+  progress = 0;
   /** Hat sich in diesem Schritt etwas geändert? */
   moving = false;
   private readonly full: Pipeline;
@@ -47,7 +49,7 @@ export class LiveImage {
   private sceneAge = 0;
   private readonly view = new Matrix4();
 
-  constructor(gl: WebGLRenderer) {
+  constructor(gl: WebGLRenderer, private readonly samples = SAMPLES) {
     this.full = this.shown = new Pipeline(gl);
     this.draft = new Pipeline(gl);
   }
@@ -79,14 +81,16 @@ export class LiveImage {
       this.draft.addSample(scene, camera, doc.look, { ...options, frameHeight: options.frameHeight * s });
       this.shown = this.draft;
       this.stale = this.busy = true;
+      this.progress = 0;
       return;
     }
     // React übernimmt Änderungen erst kurz danach in die Szene; so lange nichts Veraltetes mitteln.
     if (this.settling > 0 || this.stale) { this.settling = Math.max(0, this.settling - 1); this.stale = false; this.full.reset(scene, w, h); }
-    const wanted = options.lens ? LENS_SAMPLES : SAMPLES;
+    const wanted = options.lens ? LENS_SAMPLES : this.samples;
     if (this.full.samples < wanted) this.full.addSample(scene, camera, doc.look, options);
     this.shown = this.full;
     this.busy = this.moving || this.settling > 0 || this.full.samples < wanted;
+    this.progress = this.moving ? 0 : this.full.samples / wanted;
   }
   dispose() { this.full.dispose(); this.draft.dispose(); }
 }

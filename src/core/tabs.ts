@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { defaultDoc, type Doc } from './doc';
+import { type Doc } from './doc';
+import { defaultDoc } from './hero';
 import { newId } from './nodes';
 import { snapshot, useStore, type Snapshot } from './store';
 

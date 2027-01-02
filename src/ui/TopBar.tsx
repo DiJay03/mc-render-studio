@@ -58,7 +58,7 @@ export function TopBar() {
         <UpdateButton />
         <button className="icon-button" aria-label="Einstellungen" title={hint('Einstellungen und eigene Tasten', 'settings')} onClick={() => s.set({ dialog: 'settings' })}><Icon name="settings" /></button>
         <button className="icon-button" aria-label="Hilfe" title={hint('Hilfe und Tastenkürzel', 'help')} onClick={() => s.set({ dialog: 'help' })}><Icon name="help" /></button>
-        <button aria-pressed={!s.showHelpers} title={hint('Raster, Gizmo und Rahmen ausblenden', 'preview')} onClick={() => s.set({ showHelpers: !s.showHelpers })}>Vorschau</button>
+        <button aria-pressed={!s.showHelpers} title={hint('Raster, Gizmo und Rahmen ausblenden', 'preview')} onClick={() => s.set({ showHelpers: !s.showHelpers })}>Ohne Hilfen</button>
         <button className="icon-button" aria-label="Rückgängig" title={hint('Rückgängig', 'undo')} disabled={!s.past.length} onClick={s.undo}><Icon name="undo" /></button>
         <button className="icon-button" aria-label="Wiederholen" title={hint('Wiederholen', 'redo')} disabled={!s.future.length} onClick={s.redo}><Icon name="redo" /></button>
         <ExportMenu />

@@ -40,7 +40,7 @@ const RUN: Record<Exclude<ActionId, Move>, (s: ReturnType<typeof useStore.getSta
     apply((d) => ({ ...d, nodes: { ...d.nodes, ...Object.fromEntries(selection.map((id) => [id, { ...d.nodes[id], visible }])) } }));
   },
   rename: () => void window.dispatchEvent(new Event('rename')),
-  all: (s) => s.select(Object.keys(s.doc.nodes)), focus: (s) => s.view('focus'), camera: (s) => s.set({ through: !s.through }), preview: (s) => s.set({ showHelpers: !s.showHelpers }),
+  all: (s) => s.select(Object.keys(s.doc.nodes)), focus: (s) => s.view('focus'), camera: (s) => s.set({ through: !s.through }), render: (s) => s.toggleProof(), preview: (s) => s.set({ showHelpers: !s.showHelpers }),
   front: (s) => s.view('front'), side: (s) => s.view('side'), top: (s) => s.view('top'),
   save: () => { (document.activeElement as HTMLElement | null)?.blur(); void saveProject(false); }, saveAs: () => { (document.activeElement as HTMLElement | null)?.blur(); void saveProject(true); },
   open: () => void openProject(), new: () => newProject(), close: () => closeTab(), export: (s) => s.set({ dialog: 'export' }), settings: (s) => s.set({ dialog: 'settings' }), help: (s) => s.set({ dialog: 'help' }),
@@ -74,7 +74,7 @@ export function useShortcuts() {
         return run(() => RUN[id as Exclude<ActionId, Move>](s));
       }
       if (ctrl || e.altKey || home || isTyping(e.target)) return;
-      if (e.key === 'Escape') return s.building ? s.set({ building: null }) : s.pickFocus ? s.set({ pickFocus: null }) : activeCell(s) ? s.set({ cell: null }) : s.select([]);
+      if (e.key === 'Escape') return s.building ? s.set({ building: null }) : s.pickFocus ? s.set({ pickFocus: null }) : s.proof ? s.toggleProof() : activeCell(s) ? s.set({ cell: null }) : s.select([]);
       const step = arrow(e.key, s.snapStep);
       // Auf Schiebereglern gehören die Pfeiltasten dem Regler.
       if (step && s.selection.length && !(e.target instanceof HTMLInputElement)) return run(() => s.nudge(step));

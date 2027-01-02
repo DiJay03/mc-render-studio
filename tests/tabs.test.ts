@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { defaultDoc } from '../src/core/doc';
+import { defaultDoc } from '../src/core/hero';
 import { useStore } from '../src/core/store';
 import { activate, activeTab, addFresh, addTab, docOf, dropTab, freeView, isDirty, isUntouched, markSaved, moveTab, stepTab, useTabs, type FileRef } from '../src/core/tabs';
 

@@ -55,6 +55,8 @@ export interface SceneNode {
   mob?: { look: Mob; pack: string; parts: string[]; /** Partikel der Animation: ein Bild mit `count` Bildern nebeneinander */ fx?: MobFx[] };
   /** Teil eines Tieres: Kennung und Grundhaltung, zu der „Zurücksetzen“ führt. */
   rig?: { key: string; rest: [Vec3, Vec3, Vec3] };
+  /** Ausrüstung, die zum Skin „Blockbound“ gehört und mit ihm verschwindet */
+  gear?: true;
 }
 
 export type Field = {

@@ -4,7 +4,7 @@ export interface Action { id: ActionId; group: string; label: string; keys: stri
 export const MOVES = ['fly.forward', 'fly.back', 'fly.left', 'fly.right', 'fly.up', 'fly.down'] as const;
 export type Move = (typeof MOVES)[number];
 type Plain = 'tool.select' | 'tool.translate' | 'tool.rotate' | 'tool.scale' | 'space' | 'delete' | 'duplicate' | 'group' | 'hide' | 'rename' | 'all' | 'build'
-  | 'focus' | 'camera' | 'preview' | 'front' | 'side' | 'top' | 'undo' | 'redo' | 'save' | 'saveAs' | 'open' | 'new' | 'close' | 'export' | 'help' | 'settings';
+  | 'focus' | 'camera' | 'render' | 'preview' | 'front' | 'side' | 'top' | 'undo' | 'redo' | 'save' | 'saveAs' | 'open' | 'new' | 'close' | 'export' | 'help' | 'settings';
 export type ActionId = Move | Plain;
 
 const list = (group: string, all: [ActionId, string, ...string[]][]): Action[] => all.map(([id, label, ...keys]) => ({ id, group, label, keys }));
@@ -20,7 +20,7 @@ export const ACTIONS: Action[] = [
     ['hide', 'Aus-/Einblenden', 'H'], ['rename', 'Umbenennen', 'F2'], ['all', 'Alles auswählen', 'Ctrl+A'],
   ]),
   ...list('Ansicht', [
-    ['focus', 'Auswahl fokussieren', 'F'], ['camera', 'Kamera-Ansicht an/aus', 'C', 'Numpad0'], ['preview', 'Vorschau ohne Hilfslinien', 'V'], ['front', 'Von vorne', 'Numpad1'], ['side', 'Von der Seite', 'Numpad3'], ['top', 'Von oben', 'Numpad7'],
+    ['focus', 'Auswahl fokussieren', 'F'], ['camera', 'Kamera-Ansicht an/aus', 'C', 'Numpad0'], ['render', 'Render-Vorschau an/aus', 'P'], ['preview', 'Hilfslinien aus/an', 'V'], ['front', 'Von vorne', 'Numpad1'], ['side', 'Von der Seite', 'Numpad3'], ['top', 'Von oben', 'Numpad7'],
   ]),
   ...list('Projekt', [
     ['save', 'Speichern', 'Ctrl+S'], ['saveAs', 'Speichern unter', 'Ctrl+Shift+S'], ['open', 'Öffnen', 'Ctrl+O'], ['new', 'Neues Projekt', 'Ctrl+N'], ['close', 'Projekt schließen', 'Ctrl+W'], ['export', 'Bild exportieren', 'Ctrl+E'],
@@ -79,7 +79,7 @@ export function readKeys(v: unknown): KeyMap {
 const HELP: { group: string; keys: [string, string][] }[] = [
   { group: 'Ansicht', keys: [
     ['Links ziehen / Rechts ziehen / Mausrad', 'Ansicht drehen / verschieben / zoomen'], ['{fly.forward}, {fly.left}, {fly.back}, {fly.right}', 'Durch die Szene fliegen, beim Ziehen dreht sich der Blick'], ['{fly.up}, {fly.down}', 'Nach oben, nach unten fliegen'],
-    ['{focus}', 'Auswahl fokussieren'], ['{camera}', 'Kamera-Ansicht an/aus'], ['{preview}', 'Vorschau ohne Hilfslinien'], ['{front}, {side}, {top}', 'Vorne, Seite, Oben'],
+    ['{focus}', 'Auswahl fokussieren'], ['{camera}', 'Kamera-Ansicht an/aus'], ['{render}', 'Render-Vorschau an/aus'], ['{preview}', 'Hilfslinien aus/an'], ['{front}, {side}, {top}', 'Vorne, Seite, Oben'],
   ] },
   { group: 'Auswählen und bewegen', keys: [
     ['Klick, Umschalt+Klick', 'Auswählen, Auswahl erweitern'], ['{all}, Esc', 'Alles auswählen, Auswahl aufheben'], ['{tool.select}, {tool.translate}, {tool.rotate}, {tool.scale}', 'Auswählen, Verschieben, Drehen, Skalieren'],

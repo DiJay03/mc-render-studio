@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
+import { insertCharacter } from '../src/core/character';
 import { aimOf } from '../src/core/camera';
-import { boundsOf, defaultDoc, insertNode, updateNode, worldMatrix } from '../src/core/doc';
+import { boundsOf, emptyDoc, insertNode, updateNode, worldMatrix } from '../src/core/doc';
+import { defaultDoc } from '../src/core/hero';
 import { createNode } from '../src/core/nodes';
 import { parseProject, serialize } from '../src/core/project';
 import { analyzeSky, skyDirection } from '../src/core/sky';
@@ -61,7 +63,7 @@ describe('Himmel, Verläufe und Formen', () => {
 
 describe('Licht', () => {
   it('Lampe zielt auf die Figur, auch in gedrehten Gruppen', () => {
-    let d = insertNode(defaultDoc(), createNode('group', { id: 'g', position: [1, 2, 3], rotation: [20, 50, 0] }));
+    let d = insertNode(insertCharacter(emptyDoc()).doc, createNode('group', { id: 'g', position: [1, 2, 3], rotation: [20, 50, 0] }));
     d = insertNode(d, createNode('rim', { id: 'r' }), 'g');
     const world = aimOf(d, 'r').applyMatrix4(worldMatrix(d, 'r'));
     expect(world.distanceTo(new Vector3(0, 1, 0))).toBeLessThan(0.05);

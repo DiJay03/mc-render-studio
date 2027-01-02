@@ -1,16 +1,20 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Vector2, type PerspectiveCamera } from 'three';
+import { Color, Vector2, type PerspectiveCamera } from 'three';
 import { lensOf, makeCamera, renderCameraId } from '../core/camera';
 import { useStore } from '../core/store';
-import { framePart, INSET_MARGIN, insetSize } from '../viewport/frame';
+import { framePart, INSET_MARGIN, insetSize, proofBox } from '../viewport/frame';
 import { cameraWindowSize, showInCameraWindow } from '../ui/cameraWindow';
 import { backdropView } from './backdrop';
 import { CONTENT } from './layers';
+import { viewCamera } from './exportImage';
 import { LiveImage } from './LiveImage';
 import { contentChanged, stage } from './stage';
 
 const THUMB = [288, 180] as const;
+/** Teilbilder der Render-Vorschau, so viele wie beim Export in der üblichen Qualität */
+const PROOF_SAMPLES = 64;
+const SURROUND = new Color('#14161a');
 /** Mittlerer Ausschnitt als kleines JPEG. WebGL liefert die Zeilen von unten nach oben. */
 function shrink(px: Uint8Array, w: number, h: number): string {
   const full = Object.assign(document.createElement('canvas'), { width: w, height: h }), small = Object.assign(document.createElement('canvas'), { width: THUMB[0], height: THUMB[1] });
@@ -29,9 +33,10 @@ export function RenderLoop() {
   const main = useMemo(() => new LiveImage(gl), [gl]);
   const inset = useMemo(() => new LiveImage(gl), [gl]);
   const extern = useMemo(() => new LiveImage(gl), [gl]);
+  const proofed = useMemo(() => new LiveImage(gl, PROOF_SAMPLES), [gl]);
   const frame = useRef(0), reading = useRef(false), shownSamples = useRef(-1);
 
-  useEffect(() => () => { main.dispose(); inset.dispose(); extern.dispose(); }, [main, inset, extern]);
+  useEffect(() => () => { main.dispose(); inset.dispose(); extern.dispose(); proofed.dispose(); }, [main, inset, extern, proofed]);
   useEffect(() => useStore.subscribe(() => invalidate()), [invalidate]);
   useEffect(() => {
     const canvas = gl.domElement, { set } = useStore.getState();
@@ -51,39 +56,59 @@ export function RenderLoop() {
     raycaster.layers.enable(CONTENT);
     stage.current = { gl, scene, camera: camera as PerspectiveCamera };
     stage.thumbnail = async () => {
-      const { width: w, height: h } = main.pipeline.size, { doc } = useStore.getState();
-      if (!main.pipeline.samples || stage.exporting || w < 2 || h < 2) return null;
-      const px = await main.pipeline.readLater(doc.look, backdropView(doc, w / h));
+      const { doc, proof } = useStore.getState(), from = (proof ? proofed : main).pipeline, { width: w, height: h } = from.size;
+      if (!from.samples || stage.exporting || w < 2 || h < 2) return null;
+      const px = await from.readLater(doc.look, backdropView(doc, w / h));
       return shrink(px, w, h);
     };
     return () => { stage.current = null; stage.thumbnail = async () => null; };
-  }, [gl, scene, camera, raycaster, main]);
+  }, [gl, scene, camera, raycaster, main, proofed]);
 
   useFrame(({ size }) => {
     if (stage.exporting) return;
     const cam = camera as PerspectiveCamera;
-    const { doc, showHelpers, through, showInset, insetScale, cameraWindow } = useStore.getState();
+    const { doc, proof, showHelpers, through, showInset, insetScale, cameraWindow } = useStore.getState();
     const { x: w, y: h } = gl.getDrawingBufferSize(new Vector2());
     if (!w || !h) return;
     const { look, output } = doc, aspect = output.width / output.height;
     const render = renderCameraId(doc);
     const part = through && render ? framePart(cam.aspect, aspect) : 1;
-    main.step(scene, cam, doc, w, h, { frameHeight: h * part, lens: through && render ? lensOf(doc, render) : null });
-    // In der Kamera-Ansicht gehört der Hintergrund zum Bildrahmen, sonst zur ganzen Fläche.
-    const fw = through && render ? (part * aspect) / cam.aspect : 1;
-    main.pipeline.present(look, backdropView(doc, through && render ? aspect : cam.aspect, [(1 - 1 / fw) / 2, (1 - 1 / part) / 2, 1 / fw, 1 / part]));
-    if (showHelpers) {
-      const auto = gl.autoClear, shadows = gl.shadowMap.autoUpdate;
-      gl.autoClear = gl.shadowMap.autoUpdate = false;
-      gl.render(scene, cam);
-      gl.autoClear = auto;
-      gl.shadowMap.autoUpdate = shadows;
+    if (proof) {
+      // Gleicher Weg wie beim Export: eigener Bildausschnitt, damit auch Vignette, Verlauf und Unschärfe stimmen.
+      const box = proofBox(w, h, through && render ? part : Math.min(1, cam.aspect / aspect), output), ratio = gl.getPixelRatio();
+      proofed.step(scene, through && render ? makeCamera(doc, render) : viewCamera(cam, aspect), doc, box.width, box.height, { frameHeight: box.height, lens: through && render ? lensOf(doc, render) : null });
+      const color = gl.getClearColor(new Color()), alpha = gl.getClearAlpha();
+      gl.setRenderTarget(null);
+      gl.setClearColor(SURROUND, 1);
+      gl.clear();
+      gl.setClearColor(color, alpha);
+      const at = [box.x / ratio, box.y / ratio, box.width / ratio, box.height / ratio] as const;
+      gl.setViewport(...at);
+      gl.setScissor(...at);
+      gl.setScissorTest(true);
+      proofed.pipeline.present(look, backdropView(doc, aspect));
+      gl.setScissorTest(false);
+      gl.setViewport(0, 0, size.width, size.height);
+      stage.onProof(proofed.progress);
+      if (proofed.busy) invalidate();
+    } else {
+      main.step(scene, cam, doc, w, h, { frameHeight: h * part, lens: through && render ? lensOf(doc, render) : null });
+      // In der Kamera-Ansicht gehört der Hintergrund zum Bildrahmen, sonst zur ganzen Fläche.
+      const fw = through && render ? (part * aspect) / cam.aspect : 1;
+      main.pipeline.present(look, backdropView(doc, through && render ? aspect : cam.aspect, [(1 - 1 / fw) / 2, (1 - 1 / part) / 2, 1 / fw, 1 / part]));
+      if (showHelpers) {
+        const auto = gl.autoClear, shadows = gl.shadowMap.autoUpdate;
+        gl.autoClear = gl.shadowMap.autoUpdate = false;
+        gl.render(scene, cam);
+        gl.autoClear = auto;
+        gl.shadowMap.autoUpdate = shadows;
+      }
+      if (main.busy) invalidate();
     }
-    if (main.busy) invalidate();
     const outside = cameraWindow && render ? cameraWindowSize(aspect) : null;
     if (outside && render) {
       // Bewegt sich etwas, reicht dem zweiten Fenster jedes zweite Bild; die Ansicht mit der Maus geht vor.
-      if (!reading.current && (!main.moving || frame.current++ % 2 === 0)) {
+      if (!reading.current && (!(proof ? proofed : main).moving || frame.current++ % 2 === 0)) {
         extern.step(scene, makeCamera(doc, render), doc, ...outside, { frameHeight: outside[1], lens: lensOf(doc, render) });
         const { samples } = extern.pipeline;
         // Beim Verfeinern lohnt nicht jeder Zwischenschritt.
@@ -99,7 +124,7 @@ export function RenderLoop() {
       if (extern.busy) invalidate();
       return;
     }
-    if (!showInset || through || !render) return;
+    if (proof || !showInset || through || !render) return;
     const box = insetSize(output, insetScale), ratio = gl.getPixelRatio();
     // Während einer Bewegung reicht dem kleinen Bild jede vierte Aktualisierung.
     if (!inset.pipeline.samples || !main.moving || frame.current++ % 4 === 0) {
