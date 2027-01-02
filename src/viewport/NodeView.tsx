@@ -28,7 +28,8 @@ import { cellKey } from '../core/blocks';
 import { activeCell, useStore } from '../core/store';
 import { CONTENT } from '../render/layers';
 import { passShape } from '../render/LookMaterial';
-import { col, flag, HELPER, noRaycast, num, Outline, Pixels, SELECT, Sprites, UNLIT, useEdging } from './parts';
+import { glowOf, ObjectLight, Shine } from './Shine';
+import { col, flag, glintOf, HELPER, noRaycast, num, Outline, Pixels, SELECT, Sprites, UNLIT, useEdging } from './parts';
 import { Blocks, Clouds, Effect, Moon, Plants, Shaft, Water } from './Scenery';
 import { driftSprites } from '../core/effects';
 import { useFrames } from '../ui/packs';
@@ -136,9 +137,9 @@ function pick(doc: Doc, id: string, active: string | undefined): string {
 
 function NodeShape({ node, selected }: { node: SceneNode; selected: boolean }) {
   switch (node.type) {
-    case 'character': return null;
+    case 'character': return <ObjectLight node={node} />;
     case 'bone': return <BodyPart node={node} selected={selected} />;
-    case 'model': return <>{node.mob?.fx?.map((f) => <MobDust key={f.asset} node={node} fx={f} />)}{selected && <Extent id={node.id} />}</>;
+    case 'model': return <>{node.mob?.fx?.map((f) => <MobDust key={f.asset} node={node} fx={f} />)}<ObjectLight node={node} />{selected && <Extent id={node.id} />}</>;
     case 'group': return selected ? <Extent id={node.id} /> : null;
     case 'cube': return <Cube node={node} selected={selected} />;
     case 'item': return <Item node={node} selected={selected} />;
@@ -193,29 +194,31 @@ function Cube({ node, selected }: { node: SceneNode; selected: boolean }) {
   return (
     <>
       {assets.map((a) => (
-        <CubeFaces key={a} edging={edging} cube={cube} beast={!!node.rig} asset={a} glow={Math.max(num(node, 'glow'), model ? num(model, 'glow') : 0)} model={num(node, 'glow') > 0 ? null : model} castShadow={!model || flag(model, 'castShadow')} receiveShadow={!model || flag(model, 'receiveShadow')} />
+        <CubeFaces key={a} edging={edging} cube={cube} beast={!!node.rig} asset={a} glow={Math.max(num(node, 'glow'), model ? glowOf(model) : 0)} alone={num(node, 'glow') > 0} owner={model} model={num(node, 'glow') > 0 ? null : model} castShadow={!model || flag(model, 'castShadow')} receiveShadow={!model || flag(model, 'receiveShadow')} />
       ))}
       {selected && <Outline min={cube.min.map((n) => n / 16) as Vec3} max={cube.max.map((n) => n / 16) as Vec3} width={2.5} />}
     </>
   );
 }
 
-function CubeFaces({ edging, cube, beast, asset, glow, model, castShadow, receiveShadow }: { edging: ReturnType<typeof useEdging>; cube: CubeData; /** Gehört zu einem Tier: Dort zeichnet das Spiel auch die Rückseiten. */ beast: boolean; asset: string; glow: number; model: SceneNode | null; castShadow: boolean; receiveShadow: boolean }) {
+function CubeFaces({ edging, cube, beast, asset, glow, model, owner, alone, castShadow, receiveShadow }: { edging: ReturnType<typeof useEdging>; cube: CubeData; /** Gehört zu einem Tier: Dort zeichnet das Spiel auch die Rückseiten. */ beast: boolean; asset: string; glow: number; model: SceneNode | null; /** Modell, zu dem der Würfel gehört */ owner: SceneNode | null; /** Leuchtet für sich allein */ alone: boolean; castShadow: boolean; receiveShadow: boolean }) {
   const data = useStore((s) => s.doc.assets[asset]?.data);
   const loaded = usePixelTexture(data);
   const faces = Object.values(cube.faces), open = beast && !!loaded && (faces.length < 6 || faces.some((f) => f.asset === asset && loaded.hole(f.uv)));
   const geometry = useMemo(() => buildCube(cube, asset, open), [cube, asset, open]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   if (data && !loaded) return null;
-  return (
+  return (<>
+    {owner && <Shine node={owner} geometry={geometry} image={loaded?.image} boost={alone} />}
     <mesh geometry={geometry} layers={CONTENT} onBeforeRender={passShape} castShadow={castShadow} receiveShadow={receiveShadow}>
       <lookMaterial
+        {...glintOf(owner)}
         key={loaded ? 'map' : 'plain'} map={loaded?.texture ?? null} color={loaded ? '#ffffff' : '#a9b0ba'}
         {...edging} glow={glow} glowRange={model ? num(model, 'glowRange') / 100 : 1} glowColor={model ? col(model, 'glowColor') : '#ffffff'}
         transparent={loaded?.translucent ?? false} alphaTest={loaded?.translucent ? 0.02 : 0.5}
       />
     </mesh>
-  );
+  </>);
 }
 
 function BodyPart({ node, selected }: { node: SceneNode; selected: boolean }) {
@@ -247,12 +250,13 @@ function BodyPart({ node, selected }: { node: SceneNode; selected: boolean }) {
   useEffect(() => () => frames.forEach((g) => g.dispose()), [frames]);
   const edging = useEdging(node.id);
   if (!figure) return null;
-  const glow = { ...edging, glow: num(figure, 'glow'), glowRange: num(figure, 'glowRange') / 100, glowColor: col(figure, 'glowColor'), defines: glowMap ? GLOWMAP : undefined };
+  const glow = { ...edging, ...glintOf(figure, figure.props.glintOn === 'all'), glow: glowOf(figure), glowRange: num(figure, 'glowRange') / 100, glowColor: col(figure, 'glowColor'), defines: glowMap ? GLOWMAP : undefined };
   return (
     <>
       {(split ? [split.rest, split.moved] : [whole]).map((geometry, i) => (
         <group key={i} position={i ? frame.position : undefined} rotation-x={i ? frame.angle : 0}>
           <group scale={node.scale}>
+            <Shine node={figure} geometry={geometry} />
             <mesh key={glowMap ? 'glow' : 'plain'} geometry={geometry} layers={CONTENT} onBeforeRender={passShape} castShadow={flag(figure, 'castShadow')} receiveShadow={flag(figure, 'receiveShadow')}>
               <lookMaterial attach="material-0" vertexColors {...glow} />
               <lookMaterial attach="material-1" vertexColors transparent {...glow} />
@@ -275,7 +279,7 @@ function BodyPart({ node, selected }: { node: SceneNode; selected: boolean }) {
 function Armor({ node, figure, slot, grow }: { node: SceneNode; figure: SceneNode; slot: Slot; grow: number }) {
   const skin = useArmorSkin(figure.props.armorPack as string, pieceOf(figure.props, slot)), part = node.props.part as Part;
   const whole = useMemo(() => skin && buildPart(part, false, 'off', skin, null, null, grow), [part, skin, grow]);
-  const bent = isBent(node), frame = bendFrame(node), edging = useEdging(node.id);
+  const bent = isBent(node), frame = bendFrame(node), edging = { ...useEdging(node.id), ...glintOf(figure) };
   const shapes = useMemo(() => { if (!whole) return []; if (!bent) return [whole]; const s = splitAtJoint(whole, node); return [s.rest, s.moved]; }, [whole, node.props.bend, node.scale[1], node.scale[2]]);
   useEffect(() => () => { whole?.dispose(); }, [whole]);
   useEffect(() => () => shapes.forEach((g) => g.dispose()), [shapes]);
@@ -310,15 +314,16 @@ function Surface({ node, selected }: { node: SceneNode; selected: boolean }) {
   const edging = useEdging(node.id);
   const flecks = flat && num(node, 'flecks') > 0;
   const spots = flecks ? { fleck: [num(node, 'flecks') / 100, num(node, 'fleckSize'), num(node, 'seed')] as Vec3, fleckColor: col(node, 'fleckColor'), fleckColor2: col(node, 'fleckColor2') } : {};
-  return (
+  return (<>
+    {node.type === 'box' && <ObjectLight node={node} tone={col(node)} />}
     <mesh userData={BUILD_ON} rotation-x={flat ? -Math.PI / 2 : 0} layers={CONTENT} onBeforeRender={passShape} castShadow={!catcher && flag(node, 'castShadow')} receiveShadow={catcher || flag(node, 'receiveShadow')}>
       {flat ? <planeGeometry /> : node.type === 'stage' ? <primitive object={stageGeometry} attach="geometry" /> : <boxGeometry />}
       {catcher
         ? <lookMaterial key={flecks ? 'catcher-flecks' : 'catcher'} defines={flecks ? CATCHER_FLECKS : CATCHER} {...spots} color={col(node, 'shadowColor')} opacity={num(node, 'shadowStrength')} transparent depthWrite={false} side={DoubleSide} />
-        : <lookMaterial key={solid ? 'flat' : flecks ? 'flecks' : 'solid'} defines={solid ? UNLIT : node.type === 'box' ? undefined : flecks ? GROUND_FLECKS : GROUND} {...spots} {...edging} color={col(node)} glow={node.type === 'box' ? num(node, 'glow') + (solid ? 1 : 0) : 0} side={node.type === 'box' ? FrontSide : DoubleSide} />}
+        : <lookMaterial key={solid ? 'flat' : flecks ? 'flecks' : 'solid'} defines={solid ? UNLIT : node.type === 'box' ? undefined : flecks ? GROUND_FLECKS : GROUND} {...spots} {...edging} {...glintOf(node)} color={col(node)} glow={node.type === 'box' ? glowOf(node) + (solid ? 1 : 0) : 0} side={node.type === 'box' ? FrontSide : DoubleSide} />}
       {selected && <Edges color={SELECT} lineWidth={2} raycast={noRaycast} />}
     </mesh>
-  );
+  </>);
 }
 const stageGeometry = buildStage();
 const BUILD_ON = { buildOn: true };

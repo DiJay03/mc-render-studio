@@ -86,6 +86,7 @@ export interface NodeDef {
   initial?: { position?: Vec3; rotation?: Vec3; scale?: Vec3 };
 }
 
+const options = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }));
 const color = (def: string): Field => ({ key: 'color', label: 'Farbe', kind: 'color', default: def });
 const intensity = (def: number, max: number): Field => ({
   key: 'intensity', label: 'Stärke', kind: 'number', default: def, min: 0, max, step: 0.1,
@@ -106,6 +107,31 @@ const halo: Field[] = [
   { key: 'halo', label: 'Leuchtrand', kind: 'number', default: 0, min: 0, max: 5, step: 0.02 },
   { key: 'haloColor', label: 'Farbe Leuchtrand', kind: 'color', default: '#fff3b0', showIf: (p) => (p.halo as number) > 0 },
 ];
+/** Licht, das ein Objekt abgibt. Woher es kommt, liest core/lights.ts aus Form und Farben. */
+const shines = (p: Record<string, PropValue>) => (p.shine as number) > 0 || (p.aura as number) > 0;
+const light = (blocks = false): Field[] => [
+  { key: 'shine', label: 'Licht abgeben', kind: 'number', default: 0, min: 0, max: 200, step: 0.1 },
+  { key: 'aura', label: 'Schein in der Luft', kind: 'number', default: 0, min: 0, max: 5, step: 0.02 },
+  { key: 'auraSize', label: 'Größe des Scheins', kind: 'number', default: 1.5, min: 0.1, max: 30, step: 0.02, unit: 'Blöcke', showIf: (p) => (p.aura as number) > 0 },
+  ...(blocks ? [] : [{ key: 'source', label: 'Licht kommt von', kind: 'choice', default: 'pixels', options: options({ pixels: 'Leuchtenden Pixeln', top: 'Oben (Docht)', middle: 'Der Mitte' }), showIf: shines }] satisfies Field[]),
+  { key: 'shineAuto', label: blocks ? 'Farbe wie im Spiel' : 'Farbe aus dem Modell', kind: 'bool', default: true, showIf: shines },
+  { key: 'shineColor', label: 'Lichtfarbe', kind: 'color', default: '#ffb04a', showIf: (p) => shines(p) && !p.shineAuto },
+  ...(blocks ? [] : [{ key: 'shineShadow', label: 'Licht wirft Schatten', kind: 'bool', default: false, showIf: (p) => (p.shine as number) > 0 }] satisfies Field[]),
+  { key: 'flame', label: blocks ? 'Flammen an Kerzen und Fackeln' : 'Flamme', kind: 'number', default: 0, min: 0, max: 6, step: 0.02 },
+  ...(blocks ? [] : [{ key: 'sparks', label: 'Funken', kind: 'number', default: 0, min: 0, max: 300, step: 1 }] satisfies Field[]),
+  { key: 'flicker', label: 'Flackern', kind: 'number', default: 0, min: 0, max: 100, step: 1, unit: '%', showIf: (p) => shines(p) || (p.glow as number) > 0 && !blocks },
+  { key: 'fxAt', label: 'Ablauf', kind: 'number', default: 0, min: 0, max: 100, step: 0.1, unit: '%', even: true, showIf: (p) => (p.flicker as number) > 0 || (p.flame as number) > 0 || (p.sparks as number) > 0 },
+];
+/** Wandernder Schimmer wie bei verzauberten Items. */
+const enchanted = (p: Record<string, PropValue>) => !!p.enchanted;
+const enchant = (figure = false): Field[] => [
+  { key: 'enchanted', label: 'Verzaubert', kind: 'bool', default: false },
+  ...(figure ? [{ key: 'glintOn', label: 'Schimmer auf', kind: 'choice', default: 'armor', options: options({ armor: 'Nur der Rüstung', all: 'Rüstung und Körper' }), showIf: enchanted }] satisfies Field[] : []),
+  { key: 'glintAt', label: 'Ablauf', kind: 'number', default: 0, min: 0, max: 100, step: 0.1, unit: '%', even: true, showIf: enchanted },
+  { key: 'glint', label: 'Stärke', kind: 'number', default: 1, min: 0, max: 5, step: 0.02, showIf: enchanted },
+  { key: 'glintColor', label: 'Farbe', kind: 'color', default: '#9a4dff', showIf: enchanted },
+  { key: 'glintSize', label: 'Streifengröße', kind: 'number', default: 1, min: 0.1, max: 10, step: 0.02, showIf: enchanted },
+];
 const flat: Field = { key: 'flat', label: 'Flache Farben', kind: 'bool', default: false };
 /** Welche Pixel leuchten: alle, die der Farbe ähnlich genug sind. 100 % = alle. */
 const glowPixels: Field[] = [
@@ -125,7 +151,6 @@ const ring = (n: 1 | 2 | 3, name: string, col: string, width: number, alpha: num
 };
 const seed: Field = { key: 'seed', label: 'Verteilung', kind: 'number', default: 1, min: 0, max: 999, step: 1 };
 const percent = (key: string, label: string, def: number): Field => ({ key, label, kind: 'number', default: def, min: 0, max: 100, step: 0.5, unit: '%' });
-const options = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }));
 const smoke = EFFECTS.smoke.props;
 const effect = (...kinds: EffectKind[]) => (p: Record<string, PropValue>) => kinds.includes(p.kind as EffectKind);
 const shadow: Field[] = [
@@ -146,15 +171,15 @@ export const NODE_DEFS: Record<NodeType, NodeDef> = {
       ...surface,
       glow(),
       { key: 'glowSkin', label: 'Leucht-Skin', kind: 'asset', default: '', showIf: (p) => (p.glow as number) > 0 },
-      ...glowPixels, ...halo, ...OBJECT_LINES, ...FACE_FIELDS, ...ARMOR_FIELDS,
+      ...glowPixels, ...light(), ...halo, ...enchant(true), ...OBJECT_LINES, ...FACE_FIELDS, ...ARMOR_FIELDS,
     ],
   },
   /** Körperteil einer Figur. Fest eingebaut: beweglich, aber nicht löschbar oder umhängbar. */
   bone: { label: 'Körperteil', scalable: true, fields: [{ key: 'part', label: 'Teil', kind: 'fixed', default: 'head', options: PARTS }, { key: 'bend', label: 'Beugen', kind: 'number', default: 0, min: -135, max: 135, step: 0.5, unit: '°' }] },
-  model: { label: 'Modell', scalable: true, fields: [...surface, glow(), ...glowPixels, ...halo, ...OBJECT_LINES] },
+  model: { label: 'Modell', scalable: true, fields: [...surface, glow(), ...glowPixels, ...light(), ...halo, ...enchant(), ...OBJECT_LINES] },
   cube: { label: 'Modellteil', scalable: true, fields: [glow()] },
   group: { label: 'Gruppe', scalable: true, fields: [...OBJECT_LINES] },
-  box: { label: 'Würfel', scalable: true, fields: [color('#d9803f'), flat, glow(), ...surface, ...halo, ...OBJECT_LINES], initial: { position: [0, 0.5, 0] } },
+  box: { label: 'Würfel', scalable: true, fields: [color('#d9803f'), flat, glow(), ...light(), ...surface, ...halo, ...enchant(), ...OBJECT_LINES], initial: { position: [0, 0.5, 0] } },
   item: {
     label: 'Item', scalable: true, initial: { position: [0, 1, 0.6] },
     fields: [
@@ -165,7 +190,7 @@ export const NODE_DEFS: Record<NodeType, NodeDef> = {
       { key: 'hold', label: 'Griff', kind: 'choice', default: 'tool', options: [{ value: 'tool', label: 'Schräg (Werkzeug)' }, { value: 'straight', label: 'Gerade (Fackel, Essen)' }, { value: 'bow', label: 'Bogen' }, { value: 'crossbow', label: 'Armbrust' }] },
       form('3d'),
       { key: 'thickness', label: 'Dicke', kind: 'number', default: 1, min: 0.1, max: 16, step: 0.05, unit: 'px', showIf: (p) => p.shape !== 'flat' },
-      flat, ...surface, glow(), ...glowPixels, ...halo, ...OBJECT_LINES,
+      flat, ...surface, glow(), ...glowPixels, ...light(), ...halo, ...enchant(), ...OBJECT_LINES,
     ],
   },
   text: {
@@ -183,7 +208,7 @@ export const NODE_DEFS: Record<NodeType, NodeDef> = {
       { key: 'depth', label: 'Tiefe', kind: 'number', default: 3, min: 0.2, max: 60, step: 0.1, unit: 'px' },
       { key: 'outline', label: 'Umrandung', kind: 'number', default: 0, min: 0, max: 6, step: 1, unit: 'px' },
       { key: 'outlineColor', label: 'Randfarbe', kind: 'color', default: '#1d2230', showIf: (p) => (p.outline as number) > 0 },
-      flat, ...surface, glow(), ...glowPixels, ...halo, ...OBJECT_LINES,
+      flat, ...surface, glow(), ...glowPixels, ...light(), ...halo, ...enchant(), ...OBJECT_LINES,
     ],
   },
   // Ein Hauch über dem Boden, damit sich beide Flächen nicht überlagern.
@@ -195,7 +220,7 @@ export const NODE_DEFS: Record<NodeType, NodeDef> = {
       { key: 'biome', label: 'Gras- und Laubfarbe', kind: 'choice', default: 'plains', options: options({ ...Object.fromEntries(Object.entries(BIOMES).map(([k, b]) => [k, b.label])), map: 'Biome der Map' }), showIf: (p) => !!p.pack || p.models === 'game' },
       { key: 'entities', label: 'Entities anzeigen', kind: 'bool', default: true, showIf: (p) => p.models === 'game' },
       { key: 'variation', label: 'Farbschwankung', kind: 'number', default: 20, min: 0, max: 100, step: 1, unit: '%' },
-      { ...glow(1), label: 'Leuchtende Blöcke' }, ...surface, ...halo, ...OBJECT_LINES,
+      { ...glow(1), label: 'Leuchtende Blöcke' }, ...light(true), ...surface, ...halo, ...OBJECT_LINES,
     ],
   },
   plant: {
@@ -212,7 +237,7 @@ export const NODE_DEFS: Record<NodeType, NodeDef> = {
       { key: 'count', label: 'Anzahl', kind: 'number', default: 1, min: 1, max: 60, step: 1 },
       { key: 'spread', label: 'Streuung', kind: 'number', default: 3, min: 0, max: 40, step: 0.05, unit: 'Blöcke', showIf: (p) => (p.count as number) > 1 },
       { ...seed, showIf: (p) => (p.count as number) > 1 },
-      ...surface, glow(), ...glowPixels, ...halo, ...OBJECT_LINES,
+      ...surface, glow(), ...glowPixels, ...light(), ...halo, ...OBJECT_LINES,
     ],
   },
   water: {

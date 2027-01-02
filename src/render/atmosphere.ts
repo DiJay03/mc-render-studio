@@ -1,3 +1,4 @@
+import { MAX_LIGHTS } from '../core/lights';
 import { MAX_WALLS } from '../core/look';
 export const MAX_BEAMS = 4;
 
@@ -53,6 +54,25 @@ export const ATMOSPHERE = /* glsl */ `
     float k = ray.y / uHazeHeight, x = clamp(k * far, -60.0, 60.0);
     float depth = abs(x) < 1e-4 ? far : (1.0 - exp(-x)) / k;
     return 1.0 - exp(-uHaze * exp(-max(from.y, 0.0) / uHazeHeight) * depth);
+  }
+
+  /** Schein um leuchtende Objekte: Mitte in der Welt und Halbmesser, Farbe mal Stärke */
+  uniform int uAuras;
+  uniform vec4 uAuraAt[${MAX_LIGHTS}];
+  uniform vec3 uAuraColor[${MAX_LIGHTS}];
+  /** Licht, das die Luft um jede Quelle zum Auge streut. Was davor steht, verdeckt es, denn summiert wird nur bis far. */
+  vec3 auras(vec3 from, vec3 ray, float far) {
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < uAuras; i++) {
+      vec3 to = uAuraAt[i].xyz - from;
+      float R = uAuraAt[i].w, mid = dot(to, ray), off = dot(to, to) - mid * mid;
+      if (off >= R * R) continue;
+      float half_ = sqrt(R * R - off), a = max(-mid, -half_), b = min(far - mid, half_);
+      if (b <= a) continue;
+      float core = 0.1 * R, q = sqrt(max(off, 0.0) + core * core), fade = 1.0 - off / (R * R);
+      sum += uAuraColor[i] * ((atan(b / q) - atan(a / q)) / q * core * 0.318 * fade * fade);
+    }
+    return sum;
   }
 
   #if BEAMS > 0
@@ -136,6 +156,14 @@ export const ATMOSPHERE = /* glsl */ `
     }
   #endif
 
+  vec3 airLight(vec3 from, vec3 ray, float far) {
+    vec3 sum = uAuras > 0 ? auras(from, ray, far) : vec3(0.0);
+    #if BEAMS > 0
+      sum += beams(from, ray, far);
+    #endif
+    return sum;
+  }
+
   vec4 atmosphere(vec4 color, float depth) {
     // Sonne, Mond und Wolken tragen ein eigenes Kennzeichen (siehe LookMaterial).
     bool sky = depth >= 1.0 || texture2D(tInfo, vUv).z < -0.005;
@@ -168,10 +196,10 @@ export const ATMOSPHERE = /* glsl */ `
       float f = hazeAlong(from, ray, far);
       color = vec4(color.rgb * (1.0 - f) + uHazeColor * f, color.a * (1.0 - f) + f);
     }
-    #if BEAMS > 0
+    #if AIR > 0
       // Über leerem Hintergrund sammelt emptyBeams die Strahlen getrennt. Nur beim freigestellten Export gehören sie ins Bild.
       if (depth < 1.0 || !uHazeEmpty) {
-        vec3 light = beams(from, ray, far);
+        vec3 light = airLight(from, ray, far);
         color.rgb += light;
         color.a = 1.0 - (1.0 - color.a) * (1.0 - min(1.0, 0.5 * max(light.r, max(light.g, light.b))));
       }
@@ -181,8 +209,8 @@ export const ATMOSPHERE = /* glsl */ `
 
   /** Strahlen vor leerem Hintergrund (rgb) und ob hier Hintergrund ist (a). */
   vec4 emptyBeams(float depth) {
-    #if BEAMS > 0
-      if (depth >= 1.0) return vec4(beams(uToWorld[3].xyz, normalize(mat3(uToWorld) * viewPos(vUv, 0.999999)), 1e4), 1.0);
+    #if AIR > 0
+      if (depth >= 1.0) return vec4(airLight(uToWorld[3].xyz, normalize(mat3(uToWorld) * viewPos(vUv, 0.999999)), 1e4), 1.0);
     #endif
     return vec4(0.0);
   }`;

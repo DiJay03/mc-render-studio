@@ -8,6 +8,7 @@ import type { SceneNode, Vec3 } from '../core/nodes';
 import { useStore } from '../core/store';
 import { CONTENT } from '../render/layers';
 import { passShape } from '../render/LookMaterial';
+import { glowOf, ObjectLight, Shine } from './Shine';
 
 export const SELECT = '#ffb02e';
 export const HELPER = '#9aa4b2';
@@ -26,6 +27,10 @@ export function useEdging(id: string) {
   const lines = linesOf(useStore((s) => lineOwner(s.doc.nodes, id)));
   return { lines, halo: from ? num(from, 'halo') : 0, haloColor: from ? col(from, 'haloColor') : '#ffffff' };
 }
+/** Schimmer der Verzauberung, für alle Materialien eines Objekts. */
+export const glintOf = (n: SceneNode | null | undefined, on = true) => (on && n?.props.enchanted
+  ? { glint: [num(n, 'glint'), num(n, 'glintAt') / 100, num(n, 'glintSize')] as Vec3, glintColor: col(n, 'glintColor') } : { glint: NO_GLINT, glintColor: '#ffffff' });
+const NO_GLINT: Vec3 = [0, 0, 1];
 /** Material ohne Licht, Verlauf und Linien. */
 export const UNLIT = { LOOK_PLAIN: '', LOOK_UNLIT: '' };
 
@@ -44,7 +49,7 @@ export function Pixels({ node, selected, geometry, defines, frame = true, shell 
   const edging = useEdging(node.id);
   if (!geometry || !box) return null;
   if (node.props.flat) { bright = true; defines = UNLIT; }
-  const glow = { glow: num(node, 'glow') + (bright ? 1 : 0), glowRange: ((node.props.glowRange as number | undefined) ?? 100) / 100, glowColor: (node.props.glowColor as string | undefined) ?? '#ffffff', defines, ...edging };
+  const glow = { glow: glowOf(node) + (bright ? 1 : 0), glowRange: ((node.props.glowRange as number | undefined) ?? 100) / 100, glowColor: (node.props.glowColor as string | undefined) ?? '#ffffff', defines, ...edging, ...glintOf(node) };
   // Ein anderer Shader braucht ein neues Material.
   const key = Object.keys(defines ?? {}).join();
   return (
@@ -58,6 +63,7 @@ export function Pixels({ node, selected, geometry, defines, frame = true, shell 
         <lookMaterial attach="material-0" vertexColors {...glow} />
         <lookMaterial attach="material-1" vertexColors transparent {...glow} />
       </mesh>
+      {'shine' in node.props && <><Shine node={node} geometry={geometry} /><ObjectLight node={node} shape={geometry} /></>}
       {selected && frame && <Outline min={box.min.toArray()} max={box.max.toArray()} width={2} />}
     </>
   );
@@ -65,7 +71,7 @@ export function Pixels({ node, selected, geometry, defines, frame = true, shell 
 
 const SPRITE = { LOOK_SPRITE: '', LOOK_PLAIN: '' }, BRIGHT_SPRITE = { ...SPRITE, LOOK_UNLIT: '' };
 /** Flache Bilder, die immer zur Kamera zeigen. `bright`: strahlt selbst, sonst beleuchtet die Szene sie. */
-export function Sprites({ node, selected, geometry, frames, dots, bright, frame = true }: { node: SceneNode; selected: boolean; geometry: BufferGeometry; frames: PixelImage[]; dots: Dot[]; bright: boolean; frame?: boolean }) {
+export function Sprites({ node, selected, geometry, frames, dots, bright, frame = true, extra }: { node: SceneNode; selected: boolean; geometry: BufferGeometry; frames: PixelImage[]; dots: Dot[]; bright: boolean; frame?: boolean; /** Eigene Leuchtstärke statt der des Objekts */ extra?: number }) {
   useEffect(() => () => geometry.dispose(), [geometry]);
   const { texture, translucent } = useMemo(() => spriteTexture(frames), [frames]);
   useEffect(() => () => texture.dispose(), [texture]);
@@ -74,7 +80,7 @@ export function Sprites({ node, selected, geometry, frames, dots, bright, frame 
   return (
     <>
       <mesh key={`${bright}${sheer}`} geometry={geometry} raycast={raycast} layers={CONTENT} renderOrder={sheer ? 2 : 0} onBeforeRender={passShape} receiveShadow={!bright && !!node.props.receiveShadow}>
-        <lookMaterial vertexColors map={texture} transparent={sheer} depthWrite={!sheer} alphaTest={sheer ? 0.02 : 0.5} glow={num(node, 'glow') + (bright ? 1 : 0)} defines={bright ? BRIGHT_SPRITE : SPRITE} {...edging} />
+        <lookMaterial vertexColors map={texture} transparent={sheer} depthWrite={!sheer} alphaTest={sheer ? 0.02 : 0.5} glow={(extra ?? num(node, 'glow')) + (bright ? 1 : 0)} defines={bright ? BRIGHT_SPRITE : SPRITE} {...edging} />
       </mesh>
       {selected && frame && <Outline min={box.min.toArray()} max={box.max.toArray()} />}
     </>

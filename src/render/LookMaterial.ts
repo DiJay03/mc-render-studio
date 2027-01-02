@@ -2,6 +2,8 @@ import type { Lines } from '../core/lines';
 import { extend, type ThreeElement } from '@react-three/fiber';
 import { Color, Matrix4, MeshLambertMaterial, Sphere, Vector3, Vector4, type Box3, type BufferGeometry, type Material, type MeshLambertMaterialParameters } from 'three';
 
+import { MAX_LIGHTS } from '../core/lights';
+
 export const MAX_SHAFTS = 4;
 /** Für alle Materialien gemeinsam; die Pipeline setzt sie vor jedem Bild. */
 export const lookUniforms = {
@@ -18,6 +20,10 @@ export const lookUniforms = {
   uShaftColor: { value: Array.from({ length: MAX_SHAFTS }, () => new Vector3()) },
   uShaftShape: { value: Array.from({ length: MAX_SHAFTS }, () => new Vector4()) },
   uShaftSize: { value: Array.from({ length: MAX_SHAFTS }, () => new Vector3()) },
+  /** Laternen, Kerzen und andere leuchtende Objekte: Ort und Reichweite, Farbe mal Stärke */
+  uGlows: { value: 0 },
+  uGlowsAt: { value: Array.from({ length: MAX_LIGHTS }, () => new Vector4()) },
+  uGlowsColor: { value: Array.from({ length: MAX_LIGHTS }, () => new Vector3()) },
 };
 
 /** Lambert-Licht mit dem Key-Art-Farbmodell: Direktes Licht zeigt die Grundfarbe, Umgebungslicht zeigt
@@ -25,7 +31,7 @@ export const lookUniforms = {
  *  Zweite Ausgabe für die Kantenerkennung: Normale (xyz → oktaedrisch xy) und Anteil direkten Lichts. */
 export class LookMaterial extends MeshLambertMaterial {
   private readonly own = { uCenter: { value: new Vector3() }, uRadius: { value: 1 }, uHalf: { value: new Vector3(1, 1, 1) }, uGlow: { value: 0 }, uGlowColor: { value: new Color(1, 1, 1) }, uGlowRange: { value: 1 },
-    uHalo: { value: 0 }, uHaloColor: { value: new Color(1, 1, 1) }, uFleck: { value: new Vector3(0, 0.12, 1) }, uFleckA: { value: new Color(1, 1, 1) }, uFleckB: { value: new Color(0, 0, 0) }, uStyle: { value: 0 }, uOwnReach: { value: 0 } };
+    uHalo: { value: 0 }, uHaloColor: { value: new Color(1, 1, 1) }, uFleck: { value: new Vector3(0, 0.12, 1) }, uFleckA: { value: new Color(1, 1, 1) }, uFleckB: { value: new Color(0, 0, 0) }, uStyle: { value: 0 }, uOwnReach: { value: 0 }, uGlint: { value: new Vector3(0, 0, 1) }, uGlintColor: { value: new Color(1, 1, 1) } };
   private ownLines: Lines | null = null;
 
   /** Eigene Linien statt der des Looks. Die Pipeline gibt ihnen mit `setStyle` eine Nummer. */
@@ -43,6 +49,9 @@ export class LookMaterial extends MeshLambertMaterial {
   get halo() { return this.own.uHalo.value; }
   set halo(v: number) { this.own.uHalo.value = v; }
   get haloColor() { return this.own.uHaloColor.value; }
+  /** Schimmer verzauberter Dinge: Stärke, Ablauf 0–1, Streifengröße. */
+  get glint() { return this.own.uGlint.value; }
+  get glintColor() { return this.own.uGlintColor.value; }
   /** Flecken auf dem Boden, nur mit `defines={{ LOOK_FLECKS: '' }}`: Menge 0–1, Länge in Blöcken, Verteilung. */
   get fleck() { return this.own.uFleck.value; }
   get fleckColor() { return this.own.uFleckA.value; }
@@ -134,6 +143,14 @@ export class LookMaterial extends MeshLambertMaterial {
           uniform float uShadowSaturation; uniform float uGradient, uFaceGradient, uFillHeight; uniform vec3 uFill; varying float vToSun, vFace, vHeight; varying vec3 vLookWorld;
           uniform int uShafts; uniform mat4 uShaftInverse[${MAX_SHAFTS}]; uniform vec3 uShaftColor[${MAX_SHAFTS}], uShaftSize[${MAX_SHAFTS}]; uniform vec4 uShaftShape[${MAX_SHAFTS}];
           uniform float uGlow, uGlowRange; uniform vec3 uGlowColor;
+          uniform int uGlows; uniform vec4 uGlowsAt[${MAX_LIGHTS}]; uniform vec3 uGlowsColor[${MAX_LIGHTS}];
+          uniform vec3 uGlint, uGlintColor;
+          float glintHash(float i) { return fract(sin(i * 127.1 + 3.7) * 43758.5453); }
+          /** Weiche, ungleich breite Streifen. Sie wiederholen sich nach 24 Stück, damit der Ablauf sich ohne Sprung schließt. */
+          float glintBand(float u) {
+            float i = floor(u), f = u - i;
+            return smoothstep(0.42, 0.95, mix(glintHash(mod(i, 24.0)), glintHash(mod(i + 1.0, 24.0)), f * f * (3.0 - 2.0 * f)));
+          }
           #ifdef LOOK_GLOWMAP
             varying vec3 vGlow;
           #endif
@@ -189,6 +206,14 @@ export class LookMaterial extends MeshLambertMaterial {
             float strength = face * exp(-max(q.y, 0.0) * size.y / uShaftShape[i].y - off / uShaftShape[i].z) * smoothstep(-0.35, 0.02, q.y * size.y);
             outgoingLight += uShaftColor[i] * (lookBase * 0.85 + 0.03) * strength;
           }
+          // Wie eine Lampe, nur ganz nah nicht so grell. Flächen quer zum Licht bekommen noch etwas ab, und nach außen läuft es sanft aus.
+          for (int i = 0; i < uGlows; i++) {
+            vec3 to = uGlowsAt[i].xyz - vLookWorld;
+            float d2 = dot(to, to), edge = d2 / (uGlowsAt[i].w * uGlowsAt[i].w);
+            if (edge >= 1.0) continue;
+            float face = clamp((dot(fillN, to / sqrt(max(d2, 1e-6))) + 0.15) / 1.15, 0.0, 1.0);
+            outgoingLight += lookBase * uGlowsColor[i] * (RECIPROCAL_PI * face * (1.0 - edge) * (1.0 - edge) / (d2 + 0.22));
+          }
           if (uGlow > 0.0) {
             #ifdef LOOK_GLOWMAP
               outgoingLight += vGlow * uGlow;
@@ -200,6 +225,11 @@ export class LookMaterial extends MeshLambertMaterial {
           #ifdef LOOK_UNLIT
             outgoingLight = lookBase * uGlow; // Himmelskörper: Lampen der Szene erreichen sie nicht
           #endif
+          if (uGlint.x > 0.0) {
+            vec3 at = vLookWorld / uGlint.z;
+            float streaks = glintBand(dot(at, vec3(3.1, 2.5, 2.0)) - uGlint.y * 24.0) + 0.7 * glintBand(dot(at, vec3(-3.4, 4.6, 2.6)) + uGlint.y * 48.0);
+            outgoingLight += uGlintColor * uGlint.x * (0.1 * uGlint.x + streaks) * (0.45 + 0.75 * luminance(lookBase));
+          }
           float lookLit = luminance(reflectedLight.directDiffuse) / max(luminance(diffuseColor.rgb), 0.01);
           gHalo = vec4(uHaloColor * uHalo, uHalo > 0.0 ? 1.0 : 0.0);
           gInfo = vec4(octEncode(normalize(normal)), clamp(lookLit, 0.0, 1.0), 1.0);

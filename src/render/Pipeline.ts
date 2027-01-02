@@ -3,6 +3,7 @@ import {
   PerspectiveCamera, PlaneGeometry, PointLight, RedFormat, RGBAFormat, Scene, type ShaderMaterial, SpotLight, UnsignedByteType, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget,
   Vector4, type Object3D, type Texture, type WebGLRenderer,
 } from 'three';
+import { gatherLights, type Light, type Source } from '../core/lights';
 import type { Lens } from '../core/camera';
 import type { Lines } from '../core/lines';
 import type { Look } from '../core/look';
@@ -107,6 +108,10 @@ export class Pipeline {
   private styles = styleTable(1);
   private lamps: (PointLight | SpotLight)[] = [];
   private shafts: Object3D[] = [];
+  /** Leuchtende Stellen der Objekte, in Weltkoordinaten */
+  private glows: Source[] = [];
+  private lights: Light[] = [];
+  private auras = 0;
   private view: BackdropCamera = { inverseProjection: new Matrix4(), rotation: new Matrix3(), tan: 1, frameHeight: 1, lensBlur: 0 };
   private readonly quad = new Mesh(new PlaneGeometry(2, 2));
   private readonly quadScene = new Scene().add(this.quad);
@@ -117,7 +122,7 @@ export class Pipeline {
     uRimCount: 0, uRimDir: rims(() => new Vector3()), uRimColor: rims(() => new Vector3()), uRimWidth: rims(() => 1),
     uProj: new Matrix4(), uToWorld: new Matrix4(), uPixel: new Vector2(), uSeed: 0, uAo: 0, uAoRadius: 1, uAoLimit: 1,
     uHaze: 0, uHazeHeight: 1, uHazeEmpty: true, uFog: 0, uFogStart: 0, uFogEnd: 1, uFogColor: new Color(), uSubject: new Vector3(), uSunView: new Vector3(), uHazeColor: new Color(),
-    uBeamMatrix: [], uBeamPos: [], uBeamDir: [], uBeamColor: [], uBeamCone: [], tBeam0: null, tBeam1: null, tBeam2: null, tBeam3: null,
+    uBeamMatrix: [], uBeamPos: [], uBeamDir: [], uBeamColor: [], uBeamCone: [], tBeam0: null, tBeam1: null, tBeam2: null, tBeam3: null, uAuras: 0, uAuraAt: lookUniforms.uGlowsAt.value.map(() => new Vector4()), uAuraColor: lookUniforms.uGlowsAt.value.map(() => new Vector3()),
   });
   private readonly emptyBeams = pass(EDGES, {});
   private readonly bloom = new Bloom();
@@ -139,8 +144,8 @@ export class Pipeline {
 
   constructor(private readonly gl: WebGLRenderer) {
     this.quad.frustumCulled = false;
-    this.edges.defines = { BEAMS: 0 };
-    this.emptyBeams.defines = { BEAMS: 0, EMPTY_BEAMS: 1 };
+    this.edges.defines = { BEAMS: 0, AIR: 0 };
+    this.emptyBeams.defines = { BEAMS: 0, AIR: 0, EMPTY_BEAMS: 1 };
     this.emptyBeams.uniforms = this.edges.uniforms;
     this.output.depthWrite = true;
     this.output.depthTest = true;
@@ -179,6 +184,7 @@ export class Pipeline {
     this.suns = [];
     this.lamps = [];
     this.shafts = [];
+    this.glows = [];
     scene.traverseVisible((o) => {
       if (o instanceof DirectionalLight) {
         const ray = o.target.position, softness = Math.tan(((o.userData.softness ?? 0) * Math.PI) / 180);
@@ -186,6 +192,7 @@ export class Pipeline {
         this.suns.push({ light: o, box: new Box3(), softness, u, v: new Vector3().crossVectors(ray, u).setLength(ray.length()) });
       }
       if (o instanceof PointLight || o instanceof SpotLight) this.lamps.push(o);
+      for (const s of (o.userData.lights as Source[] | undefined) ?? []) this.glows.push({ ...s, points: s.points.map((p) => ({ ...p, at: new Vector3(...p.at).applyMatrix4(o.matrixWorld).toArray() })) });
       if (o.userData.shaft && this.shafts.length < MAX_SHAFTS) this.shafts.push(o);
       if (!(o instanceof Mesh) || !o.layers.isEnabled(CONTENT)) return;
       if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
@@ -223,7 +230,7 @@ export class Pipeline {
     // Auch Lampen haben eine Größe: Aus vielen Punkten auf ihrer Oberfläche entsteht ein weicher Schattenrand.
     for (const lamp of this.lamps) {
       const z = 2 * b - 1, r = index === 0 ? 0 : (lamp.userData.size ?? 0), t = a * Math.PI * 2, flat = Math.sqrt(1 - z * z);
-      lamp.position.set(Math.cos(t) * flat, Math.sin(t) * flat, z).multiplyScalar(r);
+      lamp.position.set(Math.cos(t) * flat, Math.sin(t) * flat, z).multiplyScalar(r).add(lamp.userData.at ?? ORIGIN);
     }
     for (const { light, box, softness, u, v } of this.suns) {
       const r = index === 0 ? 0 : Math.sqrt(a) * softness, t = b * Math.PI * 2;
@@ -283,6 +290,8 @@ export class Pipeline {
       lookUniforms.uShaftShape.value[n].set(s.flare, s.reach, s.around, 0);
       lookUniforms.uShaftSize.value[n].setFromMatrixScale(o.matrixWorld);
     });
+    if (i === 0) this.lights = gatherLights(this.glows, new Vector3().setFromMatrixPosition(camera.matrixWorld).toArray());
+    this.setGlows();
     this.jitterSuns(i);
 
     gl.autoClear = true;
@@ -356,7 +365,7 @@ export class Pipeline {
       this.draw(this.copy, this.depth);
     }
     this.sums = this.mixIn(this.sums, this.edgePass.texture, i);
-    if (i === 0) this.needLight(!cutout && this.lightRays > 0);
+    if (i === 0) this.needLight(!cutout && (this.lightRays > 0 || this.auras > 0));
     if (this.light) {
       this.draw(this.emptyBeams, this.edgePass);
       this.light = this.mixIn(this.light, this.edgePass.texture, i);
@@ -390,13 +399,29 @@ export class Pipeline {
     this.light = needed ? [0, 1].map(() => new WebGLRenderTarget(this.width, this.height, { depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter, type: FloatType })) as [WebGLRenderTarget, WebGLRenderTarget] : null;
   }
 
+  /** Verteilt die Lichter leuchtender Objekte auf die Shader. Wer Schatten wirft, bekommt eine echte Lampe. */
+  private setGlows() {
+    const all = this.lights, soft = all.filter((l) => l.shine > 0 && !l.real), airy = all.filter((l) => l.aura > 0), u = this.edges.uniforms;
+    lookUniforms.uGlows.value = soft.length;
+    soft.forEach((l, n) => { lookUniforms.uGlowsAt.value[n].set(l.at.x, l.at.y, l.at.z, Math.sqrt(l.shine * 60) + 0.5); lookUniforms.uGlowsColor.value[n].set(...l.color).multiplyScalar(l.shine); });
+    u.uAuras.value = this.auras = airy.length;
+    airy.forEach((l, n) => { u.uAuraAt.value[n].set(l.at.x, l.at.y, l.at.z, l.size); u.uAuraColor.value[n].set(...l.color).multiplyScalar(l.aura); });
+    for (const lamp of this.lamps) {
+      const l = lamp.userData.owner && all.find((x) => x.owner === lamp.userData.owner);
+      if (!l) continue;
+      lamp.color.setRGB(l.color[0], l.color[1], l.color[2]);
+      lamp.userData.at = lamp.parent!.worldToLocal(l.at.clone());
+    }
+  }
+
   /** Lampen, deren Licht in der Luft sichtbar ist. Ihre Schattenkarten sind nach dem Rendern der Szene aktuell. */
   private setBeams() {
     const lights = [...this.suns.map((s) => s.light), ...this.lamps.filter((l) => l instanceof SpotLight)].filter((l) => l.userData.beam > 0).slice(0, MAX_BEAMS);
     const u = this.edges.uniforms;
     this.lightRays = lights.length;
-    if (this.edges.defines.BEAMS !== lights.length) {
-      for (const m of [this.edges, this.emptyBeams]) { m.defines.BEAMS = lights.length; m.needsUpdate = true; }
+    const air = lights.length || this.auras ? 1 : 0;
+    if (this.edges.defines.BEAMS !== lights.length || this.edges.defines.AIR !== air) {
+      for (const m of [this.edges, this.emptyBeams]) { m.defines.BEAMS = lights.length; m.defines.AIR = air; m.needsUpdate = true; }
     }
     const position = lights.map((l) => new Vector3().setFromMatrixPosition(l.matrixWorld));
     u.uBeamMatrix.value = lights.map((l) => l.shadow.matrix);

@@ -4,7 +4,7 @@ Lokaler 3D-Editor und Renderer für Minecraft-Szenen. Version 2.0.
 
 ## Windows-Programm
 
-`MC-Render-Studio-Setup-2.16.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
+`MC-Render-Studio-Setup-2.17.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
 
 - **„Der Computer wurde durch Windows geschützt“:** Das Programm ist nicht signiert, deshalb kennt Windows es nicht. „Weitere Informationen“ > „Trotzdem ausführen“.
 - **Bisher im Browser gearbeitet?** Projektdateien lassen sich normal öffnen. Eigene Posen, Looks und Kameras im Browser über „Exportieren“ sichern und im Programm importieren.
@@ -262,7 +262,13 @@ Rechtsklick auf ein Objekt in der 3D-Ansicht oder in der Szene-Liste. Rechts zie
 - **Looks:** „Key-Art“ für helles Sonnenlicht, „Neon-Nacht“ für dunkle Szenen mit Leuchteffekten, „Tempel“ für warmes, dunstiges Licht.
 - **Leuchten:** Würfel, Modelle, einzelne Modellteile und Figuren haben den Regler „Leuchten“. Der Lichtschein drumherum steht im Reiter „Look“.
   Bei Modellen und Figuren lässt sich das auf Pixel einer Farbe begrenzen, bei Figuren auch über einen Leucht-Skin (PNG im Skin-Format mit nur den leuchtenden Pixeln).
-  Leuchtende Dinge beleuchten ihre Umgebung nicht selbst; dafür ein Punktlicht danebenstellen.
+- **Leuchteffekte:** Items, Modelle, Figuren, Würfel, Schrift und Pflanzen haben unter „Leuchten“ fertige Effekte: Laterne, Kerze, Glut, Seelenfeuer, Giftig und Magie. Sie stellen nur die Regler darunter ein, alles lässt sich danach ändern.
+  „Laterne“, „Glut“ und „Seelenfeuer“ lesen Form und Farben des Modells und lassen nur das leuchten, was nach Licht aussieht: die Scheibe der Laterne, das Gesicht des Kürbisses. Einzeln geht das mit „Leuchtende Pixel finden“.
+- **Licht abgeben:** beleuchtet die Umgebung, mit „Licht wirft Schatten“ auch mit Schatten. Das Licht kommt von den leuchtenden Pixeln, von oben (Docht) oder aus der Mitte, und seine Farbe aus dem Modell oder aus der eigenen Wahl. „Schein in der Luft“ ist der weiche Schimmer rund um die Quelle.
+  Höchstens 24 Lichtstellen gleichzeitig; gibt es mehr, zählen die hellsten und nächsten.
+- **Flamme, Funken, Flackern:** Der Regler „Ablauf“ fährt an jede Stelle der Bewegung, „Abspielen“ zeigt sie in Echtzeit. Das Ende geht ohne Sprung in den Anfang über.
+- **Bauten:** „Lichter einschalten“ lässt Laternen, Fackeln, brennende Kerzen, Lava, Leuchtsteine und andere leuchtende Blöcke Licht in ihrer Farbe abgeben. Kerzen und Fackeln bekommen Flammen, ausgeschaltete Lampen und nicht brennende Kerzen bleiben dunkel.
+- **Verzauberung:** „Verzaubert“ bei Items, Modellen, Würfeln, Schrift und Figuren legt den wandernden Schimmer darüber, bei Figuren auf die Rüstung oder auf alles. „Ablauf“ verschiebt ihn, dazu Stärke, Farbe und Streifengröße.
 - **Leuchtrand:** weicher Schein um den Umriss eines Objekts, mit eigener Farbe. Bei einer Figur umgibt er auch alles, was sie trägt.
   Was davor steht, verdeckt ihn. Wie weit er reicht, steht im Reiter „Look“ bei „Lichtschein“ und gilt für alle Leuchtränder.
 - **Lichtstrahlen:** Regler bei Sonne, Randlicht und Spotlicht. Figuren werfen darin sichtbare Schatten. Vor leerem Hintergrund sind sie genauso hell wie vor Objekten. Höchstens vier Lampen gleichzeitig.

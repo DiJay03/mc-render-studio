@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { holeAt } from '../core/panels';
 import { contentChanged } from '../render/stage';
+import type { PixelImage } from '../core/pixels';
 import { NearestFilter, SRGBColorSpace, Texture } from 'three';
 
-export interface LoadedTexture { texture: Texture; translucent: boolean; /** Sieht man durch diesen Ausschnitt hindurch? */ hole: (uv: number[]) => boolean }
+export interface LoadedTexture { texture: Texture; image: PixelImage; translucent: boolean; /** Sieht man durch diesen Ausschnitt hindurch? */ hole: (uv: number[]) => boolean }
 const cache = new Map<string, Promise<void>>();
 const ready = new Map<string, LoadedTexture>();
 
@@ -19,7 +20,9 @@ async function load(data: string) {
   let translucent = false;
   for (let i = 3; i < px.length && !translucent; i += 4) translucent = px[i] > 12 && px[i] < 250;
   const image = { width: img.naturalWidth, height: img.naturalHeight, data: px }, known = new Map<string, boolean>();
-  ready.set(data, { texture, translucent, hole: (uv) => { const key = uv.join(); let h = known.get(key); if (h === undefined) known.set(key, (h = holeAt(image, uv))); return h; } });
+  // Die Suche nach leuchtenden Stellen liest sie von hier.
+  texture.userData.image = image;
+  ready.set(data, { texture, image, translucent, hole: (uv) => { const key = uv.join(); let h = known.get(key); if (h === undefined) known.set(key, (h = holeAt(image, uv))); return h; } });
   contentChanged();
 }
 

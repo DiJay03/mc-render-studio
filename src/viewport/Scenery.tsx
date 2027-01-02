@@ -15,6 +15,7 @@ import { activeCell, useStore } from '../core/store';
 import { CONTENT } from '../render/layers';
 import { passShape } from '../render/LookMaterial';
 import { useItemImage, useItemImages } from '../ui/items';
+import { BlockLights } from './Shine';
 import { col, flag, noRaycast, num, Outline, Pixels, Sprites, UNLIT, useEdging } from './parts';
 
 type Props = { node: SceneNode; selected: boolean };
@@ -60,6 +61,7 @@ export function Blocks({ node, selected }: Props) {
         {[0, 2, 3].map((i) => <lookMaterial key={i} attach={`material-${i}`} visible={false} />)}
         <lookMaterial attach="material-1" {...shared} transparent alphaTest={0.02} />
       </mesh>}
+      <BlockLights node={node} />
       <Extras node={node} cells={cells} real={real} decor={decor} />
       {node.cracks && <Cracked node={node} atlas={atlas} variation={variation} real={real} decor={decor} />}
       {selected && !building && <Outline min={box.min} max={box.max} />}

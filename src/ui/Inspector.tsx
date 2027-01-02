@@ -29,12 +29,13 @@ import { ModelPanel } from './ModelPanel';
 import { changeItem } from './items';
 import { ItemPicker } from './ItemPicker';
 import { GlowPicker, SkinPicker } from './SkinPicker';
+import { PlayRun, ShinePresets } from './ShinePanel';
 import { WorldPanel } from './WorldPanel';
 import { NumberField } from './NumberField';
 
 const tabs = [['object', 'Objekt'], ['world', 'Umgebung'], ['look', 'Look'], ['packs', 'Texturen']] as const;
 /** Lange Listen werden nach Thema geteilt. */
-const topicOf = (type: string, key: string) => (/^(castShadow|receiveShadow|shadowRes|shadowBias|softness)$/.test(key) && type !== 'shaft' ? 'Schatten' : /^(glow|glowRange|glowColor|glowSkin|halo|haloColor)$/.test(key) && !/^(shaft|cube)$/.test(type) ? 'Leuchten' : /^ring\d/.test(key) ? 'Ringe der Sonne' : '');
+const topicOf = (type: string, key: string) => (/^(castShadow|receiveShadow|shadowRes|shadowBias|softness)$/.test(key) && type !== 'shaft' ? 'Schatten' : /^(glow|glowRange|glowColor|glowSkin|halo|haloColor|shine|aura|auraSize|source|shineAuto|shineColor|shineShadow|flame|sparks|flicker|fxAt)$/.test(key) && !/^(shaft|cube)$/.test(type) ? 'Leuchten' : /^(enchanted|glint)/.test(key) ? 'Verzauberung' : /^ring\d/.test(key) ? 'Ringe der Sonne' : '');
 export function Inspector() {
   const doc = useStore((s) => s.doc);
   const selection = useStore((s) => s.selection);
@@ -89,14 +90,17 @@ function NodeInspector({ node, locked, count }: { node: SceneNode; locked: boole
   // Ohne eigene Wahl gilt das Standard-Pack, dann wirkt auch die Gras- und Laubfarbe.
   const pack = resolvePack(String(node.props.pack ?? ''), usePacks((s) => s.standard));
   const shown = def.fields.filter((f) => !OBJECT_LINE_KEYS.has(f.key) && !(node.type === 'character' && (FACE_KEYS.has(f.key) || ARMOR_KEYS.has(f.key))) && (!f.showIf || f.showIf(node.type === 'blocks' ? { ...node.props, pack } : node.props)));
-  const fields = shown.length > 0 && !bone && ['', 'Ringe der Sonne', 'Leuchten', 'Schatten'].map((topic) => { const list = shown.filter((f) => topicOf(node.type, f.key) === topic); return list.length > 0 && (
+  const fields = shown.length > 0 && !bone && ['', 'Ringe der Sonne', 'Verzauberung', 'Leuchten', 'Schatten'].map((topic) => { const list = shown.filter((f) => topicOf(node.type, f.key) === topic); return list.length > 0 && (
     <Section key={topic} title={topic || def.label}>
+      {topic === 'Leuchten' && 'shine' in node.props && <ShinePresets node={node} locked={locked} />}
       {list.map((f) => (
         <FieldRow key={f.key} field={f.key === 'biome' && f.kind === 'choice' && !node.biomes ? { ...f, options: f.options.filter((o) => o.value !== 'map') } : f} value={node.props[f.key]} disabled={locked} onChange={(v) => change(f, v)}>
           {f.kind === 'pack' && <PackChoice node={node} disabled={locked} />}
           {f.kind === 'asset' && (f.key === 'image' && node.type !== 'item' ? <ImageChoice node={node} disabled={locked} /> : f.key === 'image' ? <ItemPicker node={node} disabled={locked} /> : f.key === 'glowSkin' ? <GlowPicker node={node} disabled={locked} /> : <SkinPicker node={node} disabled={locked} />)}
         </FieldRow>
       ))}
+      {list.some((f) => f.key === 'fxAt') && <PlayRun node={node} field="fxAt" seconds={4} locked={locked} />}
+      {list.some((f) => f.key === 'glintAt') && <PlayRun node={node} field="glintAt" seconds={12} locked={locked} />}
     </Section>
   ); });
   return (
