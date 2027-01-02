@@ -38,7 +38,7 @@ export function sliderScale(min: number, max: number, def: number, step: number)
   };
 }
 
-function NumberRow({ field: f, value, name, disabled, onChange }: { field: Extract<Field, { kind: 'number' }>; value: number; name: string; disabled: boolean; onChange: (v: number) => void }) {
+export function NumberRow({ field: f, value, name, disabled, onChange }: { field: Extract<Field, { kind: 'number' }>; value: number; name: string; disabled: boolean; onChange: (v: number) => void }) {
   const { beginDrag, endDrag } = useStore.getState(), scale = sliderScale(f.min, f.max, f.default, f.step), at = scale.toSlider(value);
   return (
     <div className="number-row">

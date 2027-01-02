@@ -11,7 +11,7 @@ const STEPS: [string, string][] = [
   ['Texturepack laden', 'Die ZIP-Datei auf das Fenster ziehen. Schematics, Tiere, Items, Pflanzen und Partikel nehmen dann seine Bilder. Mit dem Stern unter „Texturen“ wird ein Pack zum Standard und ist immer geladen.'],
   ['Landschaft bauen', 'Unter „Hinzufügen“ gibt es Blöcke, Pflanzen, Wasser, Wolken, Sonne, Lichtsäulen und 48 Effekte. Bei Blöcken eine Grundlage wählen, dann mit B in den Baumodus.'],
   ['Look und Hintergrund', 'Rechts unter „Umgebung“ Himmel, Verläufe und Formen wählen, unter „Look“ Stil, Linien, Nebel und Nebelwände.'],
-  ['Kamera einrichten', 'Mit C durch die Kamera schauen, dann ziehen und mit dem Mausrad fahren. „Eigenes Fenster“ zeigt das Kamerabild auf dem zweiten Bildschirm.'],
+  ['Kamera einrichten', 'Mit C durch die Kamera schauen, dann ziehen und mit dem Mausrad fahren. Der Regler „FOV“ oben im Bild macht den Blick weiter oder enger. „Eigenes Fenster“ zeigt das Kamerabild auf dem zweiten Bildschirm.'],
   ['Bild exportieren', 'Oben rechts Größe und Qualität wählen und als PNG speichern.'],
 ];
 

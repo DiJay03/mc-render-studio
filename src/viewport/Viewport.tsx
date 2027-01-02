@@ -4,6 +4,8 @@ import { GizmoHelper, GizmoViewport, Grid, OrbitControls } from '@react-three/dr
 import { Box3, MOUSE, Sphere, Vector3, type PerspectiveCamera } from 'three';
 import { renderCameraId, setCameraPose } from '../core/camera';
 import { worldMatrix } from '../core/doc';
+import { updateNode } from '../core/doc';
+import { VIEW_FOV } from '../core/nodes';
 import { useStore } from '../core/store';
 import { CONTENT } from '../render/layers';
 import { RenderLoop } from '../render/RenderLoop';
@@ -18,6 +20,13 @@ const HOME = { position: [5, 3.5, 7] as [number, number, number], target: [0, 0.
 /** Jedes Projekt behält beim Wechsel der Tabs seine freie Ansicht. */
 function FreeView({ target }: { target: Vector3 }) {
   const camera = useThree((s) => s.camera) as PerspectiveCamera, get = useThree((s) => s.get);
+  const fov = useStore((s) => s.viewFov);
+  useEffect(() => {
+    // Schaut gerade eine Kamera, gilt der Wert erst wieder beim Verlassen.
+    (waiting.free ?? camera).fov = fov;
+    if (!waiting.free) camera.updateProjectionMatrix();
+    get().invalidate();
+  }, [camera, get, fov]);
   useEffect(() => {
     freeView.read = () => ({ position: (waiting.free ?? camera).position.toArray(), target: target.toArray() });
     freeView.apply = (v) => {
@@ -47,7 +56,7 @@ export function Viewport() {
   return (
     <Canvas
       flat frameloop="demand" shadows="percentage" dpr={[1, 2]}
-      camera={{ position: HOME.position, fov: 40, near: 0.05, far: 500 }}
+      camera={{ position: HOME.position, fov: VIEW_FOV.default, near: 0.05, far: 500 }}
       onPointerMissed={(e) => {
         const { pickFocus, building, select } = useStore.getState();
         if (e.type === 'click' && !gizmo.hovered && !pickFocus && !building) select([]);
@@ -92,7 +101,12 @@ function ViewCommands() {
     if (command.kind === 'cameraFromView') {
       const id = selection[selection.length - 1];
       if (doc.nodes[id]?.type !== 'camera') return;
-      apply((d) => setCameraPose(d, id, camera));
+      // Ein selbst gewähltes Sichtfeld gehört zur Ansicht dazu, der Standardwert überschreibt das der Kamera nicht.
+      const { viewFov } = useStore.getState();
+      apply((d) => {
+        const next = setCameraPose(d, id, camera);
+        return viewFov === VIEW_FOV.default ? next : updateNode(next, id, { props: { ...next.nodes[id].props, fov: viewFov } });
+      });
       return;
     }
 

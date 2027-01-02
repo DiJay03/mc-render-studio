@@ -9,7 +9,7 @@ import type { World } from './world';
 import { placeItem } from './attach';
 import { LANDS, type Brush, type BuildMode } from './blocks';
 import { insertCharacter } from './character';
-import { createNode, newId, type NodeType, type PropValue, type SceneNode, type Vec3 } from './nodes';
+import { VIEW_FOV, createNode, newId, type NodeType, type PropValue, type SceneNode, type Vec3 } from './nodes';
 
 export type Tool = 'select' | 'translate' | 'rotate' | 'scale';
 export type ViewCommand = 'focus' | 'front' | 'side' | 'top' | 'cameraFromView';
@@ -41,6 +41,8 @@ interface State {
   showInset: boolean;
   /** Größe des kleinen Kamerabilds, 1 = normal. */
   insetScale: number;
+  /** Senkrechter Blickwinkel der freien Ansicht in Grad. */
+  viewFov: number;
   /** Das Kamerabild steht in einem eigenen Fenster. */
   cameraWindow: boolean;
   /** Drittellinien im Bildrahmen. */
@@ -69,7 +71,7 @@ interface State {
   markSaved: (doc: Doc) => void;
   select: (ids: string[]) => void;
   toggleSelect: (id: string) => void;
-  set: (patch: Partial<Pick<State, 'tool' | 'space' | 'snap' | 'snapStep' | 'pivotMode' | 'showHelpers' | 'tab' | 'through' | 'showInset' | 'insetScale' | 'cameraWindow' | 'guides' | 'keepGround' | 'pickFocus' | 'building' | 'build' | 'dialog' | 'gpuLost'>>) => void;
+  set: (patch: Partial<Pick<State, 'tool' | 'space' | 'snap' | 'snapStep' | 'pivotMode' | 'showHelpers' | 'tab' | 'through' | 'showInset' | 'insetScale' | 'viewFov' | 'cameraWindow' | 'guides' | 'keepGround' | 'pickFocus' | 'building' | 'build' | 'dialog' | 'gpuLost'>>) => void;
   view: (kind: ViewCommand) => void;
   /** Macht die Kamera zur Render-Kamera und schaut hindurch. */
   lookThrough: (cameraId: string) => void;
@@ -98,7 +100,7 @@ const alive = (doc: Doc, ids: string[]) => ids.filter((id) => doc.nodes[id]);
 export const useStore = create<State>()((set, get) => ({
   doc: initial, past: [], future: [], dragBase: null, savedDoc: initial, selection: [],
   tool: 'translate', space: 'world', snap: false, snapStep: 0.25, pivotMode: false, showHelpers: true, tab: 'object', viewCommand: null,
-  through: false, showInset: true, insetScale: 1, cameraWindow: false, guides: false, keepGround: true, pickFocus: null, building: null, build: { mode: 'add', brush: 1, block: 'grass' }, dialog: null, gpuLost: false,
+  through: false, showInset: true, insetScale: 1, viewFov: VIEW_FOV.default, cameraWindow: false, guides: false, keepGround: true, pickFocus: null, building: null, build: { mode: 'add', brush: 1, block: 'grass' }, dialog: null, gpuLost: false,
 
   apply: (fn, key) => {
     const { doc, past, dragBase } = get();

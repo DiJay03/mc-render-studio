@@ -4,7 +4,7 @@ Lokaler 3D-Editor und Renderer für Minecraft-Szenen. Version 2.0.
 
 ## Windows-Programm
 
-`MC-Render-Studio-Setup-2.11.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
+`MC-Render-Studio-Setup-2.12.0.exe` doppelklicken. Danach startet das Programm über das Symbol auf dem Desktop oder im Startmenü, ohne Browser, Node.js und Internet.
 
 - **„Der Computer wurde durch Windows geschützt“:** Das Programm ist nicht signiert, deshalb kennt Windows es nicht. „Weitere Informationen“ > „Trotzdem ausführen“.
 - **Bisher im Browser gearbeitet?** Projektdateien lassen sich normal öffnen. Eigene Posen, Looks und Kameras im Browser über „Exportieren“ sichern und im Programm importieren.
@@ -262,6 +262,8 @@ Nichts auswählen (Esc), dann steht rechts „Umgebung“.
 
 - **Kamera-Ansicht (C):** Blick durch die Render-Kamera mit Bildrahmen. Links ziehen kreist um das Motiv, rechts ziehen verschiebt, das Mausrad fährt vor und zurück.
   In der freien Ansicht zeigt das kleine Bild unten rechts live, was die Kamera sieht.
+- **Sichtfeld (FOV):** Der Regler „FOV“ oben im Bild geht von 5° bis 120°. In der Kamera-Ansicht ändert er die Render-Kamera und damit das fertige Bild, sonst nur die freie Ansicht. Ein kleiner Wert wirkt nah und flach wie ein Teleobjektiv, ein großer weit und räumlich. Doppelklick stellt den Standard her. Jede Kamera hat ihr eigenes Sichtfeld, es steht auch unter „Objekt“.
+  „Freie Ansicht übernehmen“ nimmt ein selbst eingestelltes Sichtfeld mit.
 - **Bildformat:** Seitenverhältnis und Auflösung stehen bei der Kamera und im Export-Menü und werden im Projekt gespeichert.
 - **Presets:** Die fertigen richten die Kamera auf das Motiv aus. Eigene merken sich die genaue Kamerastellung.
 - **Tiefenschärfe:** Scharf ist das Gesicht der Figur, eine feste Entfernung oder das, was du über „Schärfe im Bild wählen“ anklickst. Eine größere Blendenöffnung ergibt mehr Unschärfe.

@@ -1,7 +1,10 @@
 import { renderCameraId } from '../core/camera';
+import { isLocked } from '../core/doc';
+import { FOV, VIEW_FOV } from '../core/nodes';
 import { useStore } from '../core/store';
 import { FRAME, INSET_MARGIN, insetSize } from '../viewport/frame';
 import { toggleCameraWindow } from './cameraWindow';
+import { NumberRow } from './FieldRow';
 import { Icon } from './icons';
 
 const VERBS = { add: 'setzt Blöcke', remove: 'entfernt Blöcke', paint: 'ersetzt Blöcke' };
@@ -11,8 +14,10 @@ export function ViewOverlay() {
   const output = useStore((s) => s.doc.output);
   const id = useStore((s) => renderCameraId(s.doc));
   const name = useStore((s) => (id ? s.doc.nodes[id].name : ''));
-  const { through: wanted, showInset, insetScale, cameraWindow, guides, pickFocus, building, build } = useStore();
-  const { set } = useStore.getState();
+  const fov = useStore((s) => (id ? (s.doc.nodes[id].props.fov as number) : 0));
+  const locked = useStore((s) => !!id && isLocked(s.doc, id));
+  const { viewFov, through: wanted, showInset, insetScale, cameraWindow, guides, pickFocus, building, build } = useStore();
+  const { set, setProp } = useStore.getState();
   const through = wanted && !!id;
   const aspect = output.width / output.height;
   return (
@@ -28,6 +33,12 @@ export function ViewOverlay() {
           ? <button aria-pressed={guides} title="Hilfslinien für den Bildaufbau, nicht im Export" onClick={() => set({ guides: !guides })}>Drittel</button>
           : <button aria-pressed={showInset && !!id} disabled={!id || cameraWindow} onClick={() => set({ showInset: !showInset })}>Kamerabild</button>}
         <button aria-pressed={cameraWindow} disabled={!id && !cameraWindow} title="Kamerabild in einem eigenen Fenster, zum Beispiel auf dem zweiten Bildschirm" onClick={toggleCameraWindow}><Icon name="window" />Eigenes Fenster</button>
+        <div className="fov" title={through ? `Sichtfeld von „${name}“: klein wirkt nah und flach, groß weit und räumlich` : 'Sichtfeld der freien Ansicht. Das fertige Bild der Kamera ändert sich dadurch nicht.'}>
+          <span>FOV</span>
+          {through
+            ? <NumberRow field={FOV} value={fov} name="FOV der Kamera" disabled={locked} onChange={(n) => setProp(id, 'fov', n)} />
+            : <NumberRow field={VIEW_FOV} value={viewFov} name="FOV der freien Ansicht" disabled={false} onChange={(n) => set({ viewFov: n })} />}
+        </div>
         {building && <span className="tag" role="status">Baumodus: Klick {VERBS[build.mode]}, Umschalt+Klick entfernt. Esc beendet.</span>}
         {pickFocus && <span className="tag" role="status">Klicke auf das, was scharf sein soll. Esc bricht ab.</span>}
       </div>

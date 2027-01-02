@@ -127,6 +127,8 @@ const shadow: Field[] = [
   { key: 'shadowBias', label: 'Schatten-Bias', kind: 'number', default: -0.0005, min: -0.01, max: 0.01, step: 0.0001 },
 ];
 
+export const FOV = { key: 'fov', label: 'Sichtfeld (FOV)', kind: 'number' as const, default: 35, min: 5, max: 120, step: 0.5, unit: '°' };
+
 export const NODE_DEFS: Record<NodeType, NodeDef> = {
   character: {
     label: 'Figur', scalable: true,
@@ -333,7 +335,7 @@ export const NODE_DEFS: Record<NodeType, NodeDef> = {
   camera: {
     label: 'Kamera', scalable: false, isHelper: true, initial: { position: [0, 1.5, 7] },
     fields: [
-      { key: 'fov', label: 'Sichtfeld', kind: 'number', default: 35, min: 5, max: 120, step: 0.5, unit: '°' },
+      FOV,
       { key: 'dof', label: 'Tiefenschärfe', kind: 'bool', default: false },
       { key: 'focusOn', label: 'Scharf auf', kind: 'choice', default: 'face', showIf: (p) => !!p.dof, options: [{ value: 'face', label: 'Gesicht der Figur' }, { value: 'distance', label: 'Feste Entfernung' }] },
       { key: 'focus', label: 'Entfernung', kind: 'number', default: 7, min: 0.1, max: 200, step: 0.02, unit: 'Blöcke', showIf: (p) => !!p.dof && p.focusOn === 'distance' },
@@ -341,6 +343,9 @@ export const NODE_DEFS: Record<NodeType, NodeDef> = {
     ],
   },
 };
+
+/** Sichtfeld der freien Ansicht. Gleiche Grenzen wie bei der Kamera. */
+export const VIEW_FOV = { ...FOV, default: 40 };
 
 /** Alles, was sich einzeln hinzufügen lässt. */
 export const ADDABLE_TYPES = (Object.keys(NODE_DEFS) as NodeType[]).filter((t) => !['bone', 'model', 'cube'].includes(t));
